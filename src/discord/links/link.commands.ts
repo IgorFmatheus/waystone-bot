@@ -22,6 +22,7 @@ import {
 } from 'necord';
 import { LinkService } from '../../application/links/link.service.js';
 import { UserError } from '../../common/errors.js';
+import { CharacterThreadsService } from '../characters/character-threads.service.js';
 import { categoryOf } from '../channel-context.js';
 import { replyWithError } from '../interaction-errors.js';
 import { LinkDiscordService } from './link-discord.service.js';
@@ -83,6 +84,7 @@ export class LinkCommands {
   constructor(
     private readonly links: LinkService,
     private readonly discord: LinkDiscordService,
+    private readonly threads: CharacterThreadsService,
   ) {}
 
   @UseInterceptors(LinkAutocomplete)
@@ -102,8 +104,9 @@ export class LinkCommands {
 
       if (link.status === 'active') {
         await this.discord.grantPlayerRole(guild, table, user.id);
+        const note = await this.threads.onLinkActivated(guild, table, link);
         await interaction.editReply(
-          `Vínculo com ${link.foundryUserName} ativo na mesa ${table.worldTitle}.`,
+          `Vínculo com ${link.foundryUserName} ativo na mesa ${table.worldTitle}. ${note}`,
         );
         return;
       }
@@ -135,6 +138,7 @@ export class LinkCommands {
       const table = this.links.tableInGuild(guild.id, Number(options.table));
       const link = this.links.unlink(table, user.id);
       await this.discord.revokePlayerRole(guild, table, user.id);
+      await this.threads.removeMember(guild, table, user.id);
       await this.discord.notifyGm(
         guild,
         table,
@@ -156,12 +160,13 @@ export class LinkCommands {
       const guild = await this.discord.guildOf(interaction.client, table);
       await this.discord.grantPlayerRole(guild, table, link.discordUserId);
       await this.discord.closeInvite(guild, table, link.discordUserId);
+      const note = await this.threads.onLinkActivated(guild, table, link);
       await this.discord.notifyGm(
         guild,
         table,
         `${userMention(link.discordUserId)} aceitou o convite: vínculo com ${link.foundryUserName} ativo.`,
       );
-      return `Vínculo ativo. Você já vê os canais da mesa ${table.worldTitle}.`;
+      return `Vínculo ativo. Você já vê os canais da mesa ${table.worldTitle}. ${note}`;
     });
   }
 
@@ -190,10 +195,11 @@ export class LinkCommands {
       const link = await this.links.confirm(id, interaction.user.id, 'gm', isGm);
       const guild = await this.discord.guildOf(interaction.client, table);
       await this.discord.grantPlayerRole(guild, table, link.discordUserId);
+      const note = await this.threads.onLinkActivated(guild, table, link);
       await this.discord.notifyPlayer(
         guild,
         link.discordUserId,
-        `Seu vínculo na mesa ${table.worldTitle} foi aprovado. Você já vê os canais da mesa.`,
+        `Seu vínculo na mesa ${table.worldTitle} foi aprovado. Você já vê os canais da mesa. ${note}`,
       );
       return `Vínculo de ${userMention(link.discordUserId)} com ${link.foundryUserName} aprovado por ${userMention(interaction.user.id)}.`;
     });
@@ -244,6 +250,7 @@ export class PlayerCommands {
   constructor(
     private readonly links: LinkService,
     private readonly discord: LinkDiscordService,
+    private readonly threads: CharacterThreadsService,
   ) {}
 
   @UseInterceptors(LinkAutocomplete)
@@ -262,7 +269,8 @@ export class PlayerCommands {
 
       if (link.status === 'active') {
         await this.discord.grantPlayerRole(guild, table, link.discordUserId);
-        await interaction.editReply(`Vínculo com ${link.foundryUserName} ativo.`);
+        const note = await this.threads.onLinkActivated(guild, table, link);
+        await interaction.editReply(`Vínculo com ${link.foundryUserName} ativo. ${note}`);
         return;
       }
       let where: string;
@@ -292,6 +300,7 @@ export class PlayerCommands {
       const link = this.links.unlink(table, options.member.id);
       await this.discord.revokePlayerRole(guild, table, link.discordUserId);
       await this.discord.closeInvite(guild, table, link.discordUserId);
+      await this.threads.removeMember(guild, table, link.discordUserId);
       await this.discord.notifyPlayer(
         guild,
         link.discordUserId,

@@ -1,0 +1,114 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  StringSelectMenuBuilder,
+  type BaseMessageOptions,
+} from 'discord.js';
+import type { PanelData } from '../../application/characters/character.service.js';
+import type { SheetResource, SheetView } from '../../systems/core/system-adapter.js';
+
+export const PANEL_IDS = {
+  sheet: 'panel/sheet',
+  items: 'panel/items',
+  section: 'sheet/section',
+} as const;
+
+const ACCENT = 0xd9682b;
+const BAR_SIZE = 10;
+const MAX_DESCRIPTION = 4000;
+
+/** Barra em texto, como no protótipo: ▰▰▰▰▰▰▰▱▱▱. */
+export function bar(value: number, max: number): string {
+  if (max <= 0) return '▱'.repeat(BAR_SIZE);
+  const filled = Math.round((Math.min(Math.max(value, 0), max) / max) * BAR_SIZE);
+  return '▰'.repeat(filled) + '▱'.repeat(BAR_SIZE - filled);
+}
+
+function resourceLines(resources: SheetResource[]): string[] {
+  return resources.map((r) =>
+    r.max === undefined
+      ? `**${r.label}** ${r.value}`
+      : `**${r.label}** ${r.value} / ${r.max}\n${bar(r.value, r.max)}`,
+  );
+}
+
+/** Só URLs públicas aparecem no Discord; caminhos do Foundry ficam de fora. */
+function publicImage(img: string | undefined): string | undefined {
+  return img?.startsWith('https://') ? img : undefined;
+}
+
+/** Painel fixado no tópico: recursos e os botões de acesso. */
+export function panelMessage(panel: PanelData): BaseMessageOptions {
+  const { sheet, table } = panel;
+  const lines = [panel.online ? 'Mundo online' : 'Mundo offline: dados da última ficha salva'];
+  if (sheet.resources.length > 0) lines.push('', ...resourceLines(sheet.resources));
+
+  const embed = new EmbedBuilder()
+    .setColor(ACCENT)
+    .setTitle(sheet.name)
+    .setDescription(lines.join('\n').slice(0, MAX_DESCRIPTION));
+  const image = publicImage(sheet.img);
+  if (image) embed.setThumbnail(image);
+  if (panel.lastRoll) {
+    embed.setFooter({
+      text: `Última rolagem: ${panel.lastRoll.total} em ${panel.lastRoll.formula}`,
+    });
+  }
+
+  const target = `${table.id}/${sheet.actorId}`;
+  const buttons = [
+    new ButtonBuilder()
+      .setCustomId(`${PANEL_IDS.sheet}/${target}`)
+      .setLabel('Ficha')
+      .setStyle(ButtonStyle.Secondary),
+  ];
+  if (panel.capabilities.includes('items') && sheet.sections.length > 0) {
+    buttons.push(
+      new ButtonBuilder()
+        .setCustomId(`${PANEL_IDS.items}/${target}`)
+        .setLabel('Itens')
+        .setStyle(ButtonStyle.Secondary),
+    );
+  }
+  return {
+    embeds: [embed],
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)],
+  };
+}
+
+/**
+ * Ficha só para quem tocou, com uma aba por vez. A aba 0 são os recursos; as outras, as
+ * seções do adaptador, como os itens por tipo no genérico.
+ */
+export function sheetMessage(sheet: SheetView, tableId: number, tab: number): BaseMessageOptions {
+  const tabs = ['Recursos', ...sheet.sections.map((s) => s.label)];
+  const current = Math.min(Math.max(tab, 0), tabs.length - 1);
+  const section = current === 0 ? undefined : sheet.sections[current - 1];
+  const lines = section
+    ? section.rows.map((r) => (r.value ? `**${r.label}** ${r.value}` : `**${r.label}**`))
+    : resourceLines(sheet.resources);
+
+  const embed = new EmbedBuilder()
+    .setColor(ACCENT)
+    .setTitle(`Ficha de ${sheet.name}`)
+    .setDescription((lines.length > 0 ? lines.join('\n') : 'Nada aqui.').slice(0, MAX_DESCRIPTION));
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(`${PANEL_IDS.section}/${tableId}/${sheet.actorId}`)
+    .setPlaceholder('Aba')
+    .addOptions(
+      tabs.slice(0, 25).map((label, i) => ({
+        label: label.slice(0, 100),
+        value: String(i),
+        default: i === current,
+      })),
+    );
+  return {
+    embeds: [embed],
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
+  };
+}
+
+/** Aba que o botão Itens abre: a primeira seção, se houver. */
+export const ITEMS_TAB = 1;
