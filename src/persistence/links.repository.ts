@@ -44,6 +44,14 @@ export class LinksRepository {
       .all();
   }
 
+  listActiveByTable(tableId: number): LinkRow[] {
+    return this.database.db
+      .select()
+      .from(links)
+      .where(and(eq(links.tableId, tableId), eq(links.status, 'active')))
+      .all();
+  }
+
   insert(row: NewLinkRow): LinkRow {
     return this.database.db.insert(links).values(row).returning().get();
   }
