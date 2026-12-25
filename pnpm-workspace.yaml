@@ -1,0 +1,5 @@
+allowBuilds:
+  # verifica o binário nativo do SWC na instalação
+  '@swc/core': true
+  # postinstall só exibe o banner do opencollective
+  necord: false

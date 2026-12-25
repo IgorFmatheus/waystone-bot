@@ -1,0 +1,35 @@
+import { readFile } from 'node:fs/promises';
+import { parse } from 'yaml';
+import { z } from 'zod';
+
+const discordId = z.string().regex(/^\d+$/, 'use o ID numérico do Discord');
+
+export const instanceSchema = z.object({
+  id: z.string().min(1),
+  url: z.url(),
+  usuario: z.string().min(1),
+  senhaEnv: z.string().regex(/^[A-Z0-9_]+$/, 'use o nome de uma variável de ambiente'),
+  servidores: z.array(discordId).min(1),
+  mestres: z.array(discordId).min(1),
+});
+
+export const instancesFileSchema = z
+  .object({ instancias: z.array(instanceSchema) })
+  .refine(
+    ({ instancias }) => new Set(instancias.map((i) => i.id)).size === instancias.length,
+    'há instâncias com o mesmo id',
+  );
+
+export type FoundryInstanceConfig = z.infer<typeof instanceSchema>;
+
+export function parseInstances(yamlText: string): FoundryInstanceConfig[] {
+  const result = instancesFileSchema.safeParse(parse(yamlText));
+  if (!result.success) {
+    throw new Error(`instances.yaml inválido:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data.instancias;
+}
+
+export async function loadInstances(path: string): Promise<FoundryInstanceConfig[]> {
+  return parseInstances(await readFile(path, 'utf8'));
+}

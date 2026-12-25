@@ -1,0 +1,8 @@
+# Copie para instances.yaml e ajuste. As senhas ficam no .env, nunca aqui.
+instancias:
+  - id: vampire
+    url: http://vampire:30004
+    usuario: Waystone
+    senhaEnv: FOUNDRY_VAMPIRE_SENHA
+    servidores: ['ID_DO_SERVIDOR']
+    mestres: ['ID_DO_MESTRE']
