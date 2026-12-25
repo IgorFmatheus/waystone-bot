@@ -35,4 +35,25 @@ describe('TablesRepository', () => {
 
     expect(() => repository.insert(tableRow({ instanceId: 'wildlands' }))).not.toThrow();
   });
+
+  it('apaga a mesa pelo id', () => {
+    const row = repository.insert(tableRow());
+    repository.delete(row.id);
+
+    expect(repository.findById(row.id)).toBeUndefined();
+  });
+
+  it('suspende e reativa só as mesas do servidor', () => {
+    repository.insert(tableRow());
+    repository.insert(tableRow({ instanceId: 'wildlands' }));
+    const other = repository.insert(tableRow({ guildId: 'guild-2', instanceId: 'outra' }));
+
+    expect(repository.setGuildStatus('guild-1', 'suspended')).toBe(2);
+    expect(repository.setGuildStatus('guild-1', 'suspended')).toBe(0);
+    expect(repository.listByGuild('guild-1').map((t) => t.status)).toEqual([
+      'suspended',
+      'suspended',
+    ]);
+    expect(repository.findById(other.id)?.status).toBe('active');
+  });
 });
