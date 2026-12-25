@@ -20,6 +20,7 @@ Em aberto:
 - **Edição de Vampiro:** este documento assume a 5ª edição (V5); a 20ª (V20) usa outro sistema no Foundry e muda só o adaptador.
 - **Versão de duas instâncias:** `vfttw` e `tagency` usam a pasta `foundry`, sem versão no nome.
 - **Mundo de teste:** onde vai rodar o Foundry v13 separado, sem dados de campanha.
+- **Guarda do histórico:** por quanto tempo o histórico de cada personagem fica salvo; este documento assume 90 dias.
 
 ## Visão geral
 
@@ -111,7 +112,7 @@ Cada mundo tem uma categoria própria, e cada personagem tem um tópico privado.
 
 ```
 CRÔNICAS DO NORTE     online
-  # mesa              rolagens públicas e pedidos do mestre
+  # mesa              chat público do Foundry e pedidos do mestre
   # personagens       abriga os tópicos privados
       Helena          painel da Helena
       Doran           painel do Doran
@@ -127,7 +128,7 @@ CRÔNICAS DO NORTE     online
 
 O acesso vem de dois cargos por mundo, jogador e mestre. Administradores do servidor do Discord conseguem ver tudo.
 
-As rolagens seguem o modo do Foundry: a pública vai para `#mesa`, a privada para o tópico e `#mestre`, e a cega só para `#mestre`.
+As rolagens seguem o modo do Foundry: a pública vai para `#mesa`, a privada para o tópico e `#mestre`, e a cega só para `#mestre`. O resto do chat segue as regras de [Chat do Foundry no Discord](#chat-do-foundry-no-discord).
 
 ## Setup de mundo, jogador e personagem
 
@@ -168,15 +169,16 @@ O vínculo só vale depois que o mestre e o jogador confirmam. Quem começa já 
 
 O jogador usa um painel fixo no tópico do personagem e quase tudo acontece por botões. As telas estão no [protótipo da interface](https://claude.ai/artifact/CDC5EaWV2hZC3VCKBMYRFW).
 
-| Tela          | O que o jogador faz                                                         | Quem vê                           |
-| ------------- | --------------------------------------------------------------------------- | --------------------------------- |
-| Convite       | Confirma ou recusa o vínculo                                                | Só o jogador, por mensagem direta |
-| Painel        | Vê recursos; abre rolagem, recursos, ficha e itens; repete a última rolagem | Dono e mestre                     |
-| Nova rolagem  | Escolhe favorita, dado, bônus e modo de rolagem                             | Só quem tocou                     |
-| Mesa          | Responde ao teste pedido pelo mestre e vê os resultados                     | Jogadores do mundo e mestre       |
-| Recursos      | Ajusta valores com − e +, com opção de desfazer                             | Só quem tocou                     |
-| Ficha         | Navega por abas e rola ou usa cada linha                                    | Só quem tocou                     |
-| Mundo offline | Consulta a última ficha salva                                               | Dono e mestre                     |
+| Tela          | O que o jogador faz                                                         | Quem vê                            |
+| ------------- | --------------------------------------------------------------------------- | ---------------------------------- |
+| Convite       | Confirma ou recusa o vínculo                                                | Só o jogador, por mensagem direta  |
+| Painel        | Vê recursos; abre rolagem, recursos, ficha e itens; repete a última rolagem | Dono e mestre                      |
+| Nova rolagem  | Escolhe favorita, dado, bônus e modo de rolagem                             | Só quem tocou                      |
+| Mesa          | Responde ao teste pedido pelo mestre e vê os resultados                     | Jogadores do mundo e mestre        |
+| Recursos      | Ajusta valores com − e +, com opção de desfazer                             | Só quem tocou                      |
+| Ficha         | Navega por abas e rola ou usa cada linha                                    | Só quem tocou                      |
+| Histórico     | Vê o que o personagem fez e o que aconteceu com ele, por combate e rodada   | Só quem tocou, entre dono e mestre |
+| Mundo offline | Consulta a última ficha salva                                               | Dono e mestre                      |
 
 - **Ação principal:** Rolar é sempre o botão em destaque.
 - **Coerência com o Foundry:** recursos em barra, resultado como o cartão do chat e os modos pública, privada, cega e própria.
@@ -208,6 +210,8 @@ export interface SystemAdapter {
   roll(actorId: string, req: RollRequest): Promise<RollResult>;
   updateResource(actorId: string, key: string, delta: number): Promise<void>;
   actions(): SystemAction[]; // ex.: teste de sangue
+  describeChatMessage(msg: ChatMessageData): ChatView; // cartão no Discord
+  describeEvent(event: ActorEvent): HistoryEntry | undefined; // linha do histórico
 }
 
 @FoundrySystem('wod5e')
@@ -273,11 +277,69 @@ A rolagem acontece no Foundry, então a mesa e o Discord veem o mesmo resultado.
 6. O cliente executa a rolagem no Foundry, que a publica no chat da mesa.
 7. O resultado volta ao Discord como embed.
 
-No sentido inverso, o cliente escuta os hooks do Foundry e envia as rolagens aos canais do mundo e atualiza o painel do personagem. As mensagens criadas pelo bot levam uma marca própria, para não serem duplicadas. Rolagens secretas do mestre aparecem só em #mestre.
+No sentido inverso, o cliente escuta os hooks do Foundry, espelha o chat nos canais do mundo, atualiza o painel e registra o histórico de cada personagem.
+
+## Chat do Foundry no Discord
+
+O chat do Foundry aparece no Discord, para quem joga pelo celular acompanhar a cena inteira. O caminho é de mão única: o que se escreve no Discord não vai para o chat do Foundry, e o caminho de volta são os comandos do bot.
+
+| Mensagem no Foundry          | Exemplo                                | Vai para                                               |
+| ---------------------------- | -------------------------------------- | ------------------------------------------------------ |
+| Rolagem                      | Ataque de um NPC, teste de um jogador  | Canal do modo de rolagem                               |
+| Cartão de item ou habilidade | NPC usa uma magia, jogador usa um item | Canal do modo de rolagem                               |
+| Texto                        | Narração, fala de um NPC               | `#mesa`                                                |
+| Sussurro                     | Mestre manda uma pista para um jogador | Tópico do personagem de cada destinatário, e `#mestre` |
+
+| Modo de rolagem | Canal                                          |
+| --------------- | ---------------------------------------------- |
+| Pública         | `#mesa`                                        |
+| Privada         | Tópico do personagem de quem rolou e `#mestre` |
+| Cega            | `#mestre`                                      |
+| Própria         | Tópico do personagem de quem rolou             |
+
+Quando quem rola é o mestre com um NPC, que não tem tópico, as rolagens privadas e próprias vão para `#mestre`. O jogador nunca vê no Discord algo que não veria no Foundry.
+
+- **Nível genérico:** autor (personagem ou NPC), título do cartão, fórmula, total e o texto sem HTML.
+- **Adaptadores:** detalham o cartão, como os sucessos e os dados de Fome em Vampiro.
+- **Sem duplicar:** mensagens criadas pelo bot levam uma marca própria e não voltam ao Discord.
+- **Edição e exclusão:** mensagem editada no Foundry é editada no Discord; apagada lá, é apagada aqui.
+- **Limites do Discord:** o envio passa por uma fila por canal, e textos longos são cortados com um aviso.
+
+## Histórico do personagem
+
+Cada personagem tem um histórico com tudo o que ele fez e tudo o que aconteceu com ele. O jogador abre pelo botão Histórico no painel.
+
+```
+Combate na taverna · rodada 2
+  Turno de Helena
+  Helena atacou o Goblin: 1d20 + 5 = 17
+  Goblin atacou Helena: 1d20 + 3 = 15
+  HP 12 → 5 (−7)
+  Efeito Envenenado aplicado
+```
+
+| Evento                   | Exemplo                                 | De onde vem no Foundry                        | Nível     |
+| ------------------------ | --------------------------------------- | --------------------------------------------- | --------- |
+| Ação do personagem       | Ataque, teste, habilidade, item usado   | Mensagem do chat com o personagem como autor  | Genérico  |
+| Recurso alterado         | HP 12 → 5 (−7), alterado pelo mestre    | `updateActor`, comparado com o valor anterior | Genérico  |
+| Efeito                   | Envenenado aplicado ou removido         | `createActiveEffect` e `deleteActiveEffect`   | Genérico  |
+| Item                     | Recebeu Poção de cura                   | `createItem` e `deleteItem`                   | Genérico  |
+| Combate                  | Entrou no combate, início do turno dele | `combatStart` e `updateCombat`                | Genérico  |
+| Ação que o tem como alvo | Goblin atacou Helena                    | Alvos da mensagem, que cada sistema guarda    | Adaptador |
+| Causa de uma alteração   | Recebeu 7 de dano cortante do Goblin    | Dados do sistema na mensagem e na alteração   | Adaptador |
+
+No nível genérico, o bot sabe que o HP caiu 7 e quem fez a alteração, mas nem sempre o motivo. Os adaptadores ligam a alteração ao ataque, à magia ou ao efeito que a causou.
+
+- **Organização:** em combate, as entradas ficam agrupadas por combate e rodada; fora dele, por sessão de jogo.
+- **Aviso no tópico:** o que acontece com o personagem sem ser ação dele, como dano, cura, efeito ou início do turno, também vira uma mensagem curta no tópico privado, para o jogador receber a notificação no celular.
+- **Visibilidade:** o histórico segue os modos de rolagem. Uma rolagem cega do mestre contra o personagem não aparece, mas o dano que ela causou aparece, como apareceria na ficha do Foundry.
+- **Desconexão:** o bot só registra o que vê conectado. Ao reconectar, compara a ficha com o cache e registra a diferença como alterações feitas enquanto ele estava fora.
+- **Telas:** filtros Combate atual e Tudo, em páginas que respeitam o limite de tamanho do Discord.
+- **Combate só leitura:** o bot lê o combate do Foundry para organizar o histórico; controlar turnos pelo Discord continua para depois da etapa 6.
 
 ## Dados e segurança
 
-O Foundry é a fonte da verdade das fichas. O SQLite guarda só vínculos, canais, configurações, auditoria e um cache da última ficha, para consulta com o mundo fechado.
+O Foundry é a fonte da verdade das fichas. O SQLite guarda só vínculos, canais, configurações, auditoria, o histórico dos personagens e um cache da última ficha, para consulta com o mundo fechado. O histórico fica salvo por 90 dias e sai junto com a mesa.
 
 O usuário assistente pode editar os personagens de todos, por isso a proteção fica no NestJS:
 
@@ -355,11 +417,11 @@ export interface FoundryClient {
 1. **Planejamento:** comandos, telas e regras do genérico.
 2. **Bot com Foundry simulado:** vínculo, painel, `/roll`, `/resource` e `/sheet` com dados falsos.
 3. **Conexão real em um mundo de teste:** login, leitura de uma ficha, uma rolagem e medição de memória.
-4. **Genérico completo:** vários servidores e instâncias, setup, reconexão, modo offline e perfis em JSON.
-5. **Adaptador de Vampiro:** Fome, teste de sangue, dano e Disciplinas, ainda no mundo de teste.
+4. **Genérico completo:** vários servidores e instâncias, setup, reconexão, modo offline, perfis em JSON, espelhamento do chat e histórico do personagem.
+5. **Adaptador de Vampiro:** Fome, teste de sangue, dano e Disciplinas, com cartões e histórico detalhados, ainda no mundo de teste.
 6. **Mesa `vampire`:** backup, entrada do bot no Compose e vínculo dos jogadores.
 
-A etapa 3 vem cedo porque a sessão headless é a parte mais incerta. Cenas, imagem do mapa e turnos ficam para depois da etapa 6.
+A etapa 3 vem cedo porque a sessão headless é a parte mais incerta. Cenas, imagem do mapa e controle de turnos ficam para depois da etapa 6.
 
 ### Riscos
 
@@ -370,3 +432,5 @@ A etapa 3 vem cedo porque a sessão headless é a parte mais incerta. Cenas, ima
 | Atualização muda a ficha ou a API | Adaptador quebra             | Versões fixadas e testes em mundo separado                 |
 | Rolagem abre uma janela           | Ação trava na sessão do bot  | Rolagem rápida, tempo limite e fechamento da janela        |
 | Mundo fechado                     | Rolagens indisponíveis       | Ficha do cache e mensagem clara ao jogador                 |
+| Chat movimentado demais           | Discord atrasa as mensagens  | Fila por canal e mensagens seguidas agrupadas              |
+| Bot desconectado na sessão        | Histórico com lacunas        | Comparação com o cache ao reconectar                       |
