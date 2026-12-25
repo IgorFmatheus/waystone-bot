@@ -3,7 +3,7 @@
 # A versão da imagem precisa ser igual à do pacote playwright no package.json.
 ARG PLAYWRIGHT_VERSION=1.66.1
 
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 RUN corepack enable
