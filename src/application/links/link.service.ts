@@ -49,6 +49,13 @@ export class LinkService {
     return table;
   }
 
+  /** A mesa de um pedido, para conferir quem pode respondê-lo. */
+  tableOfLink(linkId: number): TableRow {
+    const link = this.links.findById(linkId);
+    if (!link) throw new UserError('Este pedido de vínculo não existe mais.');
+    return this.table(link.tableId);
+  }
+
   tableInGuild(guildId: string, tableId: number): TableRow {
     const table = this.tables.findById(tableId);
     if (table?.guildId !== guildId) throw new UserError('Mesa não encontrada neste servidor.');

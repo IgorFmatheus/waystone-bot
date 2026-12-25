@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { IntentsBitField } from 'discord.js';
+import { IntentsBitField, Partials } from 'discord.js';
 import { NecordModule } from 'necord';
 import { ApplicationModule } from '../application/application.module.js';
 import type { Env } from '../config/env.js';
+import { PersistenceModule } from '../persistence/persistence.module.js';
+import { LinkDiscordService } from './links/link-discord.service.js';
+import { LinkAutocomplete } from './links/link.autocomplete.js';
+import { LinkCommands, PlayerCommands } from './links/link.commands.js';
 import { ReadyListener } from './ready.listener.js';
 import { GuildMembershipListener } from './worlds/guild-membership.listener.js';
 import { InstanceAutocomplete } from './worlds/instance.autocomplete.js';
@@ -14,6 +18,7 @@ import { WorldCommands } from './worlds/world.commands.js';
 @Module({
   imports: [
     ApplicationModule,
+    PersistenceModule,
     NecordModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => {
@@ -21,6 +26,8 @@ import { WorldCommands } from './worlds/world.commands.js';
         return {
           token: config.get('DISCORD_TOKEN', { infer: true }),
           intents: [IntentsBitField.Flags.Guilds],
+          // os convites respondidos por mensagem direta chegam por canais de DM fora do cache
+          partials: [Partials.Channel],
           // registra os comandos na hora no servidor de teste
           development: devGuildId ? [devGuildId] : false,
         };
@@ -34,6 +41,10 @@ import { WorldCommands } from './worlds/world.commands.js';
     WorldChannelsService,
     InstanceAutocomplete,
     TableAutocomplete,
+    LinkCommands,
+    PlayerCommands,
+    LinkDiscordService,
+    LinkAutocomplete,
   ],
 })
 export class DiscordModule {}
