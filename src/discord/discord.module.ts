@@ -5,7 +5,9 @@ import { NecordModule } from 'necord';
 import { ApplicationModule } from '../application/application.module.js';
 import type { Env } from '../config/env.js';
 import { ReadyListener } from './ready.listener.js';
+import { GuildMembershipListener } from './worlds/guild-membership.listener.js';
 import { InstanceAutocomplete } from './worlds/instance.autocomplete.js';
+import { TableAutocomplete } from './worlds/table.autocomplete.js';
 import { WorldChannelsService } from './worlds/world-channels.service.js';
 import { WorldCommands } from './worlds/world.commands.js';
 
@@ -25,6 +27,13 @@ import { WorldCommands } from './worlds/world.commands.js';
       },
     }),
   ],
-  providers: [ReadyListener, WorldCommands, WorldChannelsService, InstanceAutocomplete],
+  providers: [
+    ReadyListener,
+    GuildMembershipListener,
+    WorldCommands,
+    WorldChannelsService,
+    InstanceAutocomplete,
+    TableAutocomplete,
+  ],
 })
 export class DiscordModule {}

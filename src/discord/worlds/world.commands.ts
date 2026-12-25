@@ -1,5 +1,5 @@
 import { Injectable, Logger, UseInterceptors } from '@nestjs/common';
-import { InteractionContextType, MessageFlags } from 'discord.js';
+import { InteractionContextType, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import {
   Button,
   type ButtonContext,
@@ -12,9 +12,11 @@ import {
   Subcommand,
 } from 'necord';
 import { UserError } from '../../common/errors.js';
+import { TableAdminService, type Requester } from '../../application/worlds/table-admin.service.js';
 import { WorldRegistrationService } from '../../application/worlds/world-registration.service.js';
 import { replyWithError } from '../interaction-errors.js';
 import { InstanceAutocomplete } from './instance.autocomplete.js';
+import { TableAutocomplete } from './table.autocomplete.js';
 import {
   CANCEL_ID,
   CONFIRM_PREFIX,
@@ -23,6 +25,12 @@ import {
   previewMessage,
 } from './world-add.messages.js';
 import { WorldChannelsService } from './world-channels.service.js';
+import {
+  REMOVE_CANCEL_ID,
+  REMOVE_CONFIRM_PREFIX,
+  removalPrompt,
+  removedMessage,
+} from './world-remove.messages.js';
 
 const WorldCommand = createCommandGroupDecorator({
   name: 'world',
@@ -40,6 +48,16 @@ class WorldAddOptions {
   instance!: string;
 }
 
+class WorldRemoveOptions {
+  @StringOption({
+    name: 'table',
+    description: 'Mesa a remover deste servidor',
+    required: true,
+    autocomplete: true,
+  })
+  table!: string;
+}
+
 @Injectable()
 @WorldCommand()
 export class WorldCommands {
@@ -48,6 +66,7 @@ export class WorldCommands {
   constructor(
     private readonly worlds: WorldRegistrationService,
     private readonly channels: WorldChannelsService,
+    private readonly tables: TableAdminService,
   ) {}
 
   @UseInterceptors(InstanceAutocomplete)
@@ -102,4 +121,60 @@ export class WorldCommands {
   async cancel(@Context() [interaction]: ButtonContext) {
     await interaction.update({ content: 'Cadastro cancelado.', embeds: [], components: [] });
   }
+
+  @UseInterceptors(TableAutocomplete)
+  @Subcommand({
+    name: 'remove',
+    description: 'Remove uma mesa deste servidor, sem alterar o Foundry',
+  })
+  async remove(
+    @Context() [interaction]: SlashCommandContext,
+    @Options() { table }: WorldRemoveOptions,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw new UserError('Use este comando em um servidor.');
+      const found = this.tables.findForRemoval(requester(interaction), Number(table));
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await interaction.editReply(removalPrompt(found));
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  @Button(`${REMOVE_CONFIRM_PREFIX}/:tableId`)
+  async confirmRemove(
+    @Context() [interaction]: ButtonContext,
+    @ComponentParam('tableId') tableId: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw new UserError('Use este comando em um servidor.');
+      await interaction.deferUpdate();
+      const table = this.tables.findForRemoval(requester(interaction), Number(tableId));
+      await this.channels.archive(interaction.guild, table);
+      this.tables.remove(table);
+      this.logger.log(
+        `Mesa ${table.worldTitle} (${table.instanceId}) removida do servidor ${table.guildId}`,
+      );
+      await interaction.editReply(removedMessage(table));
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  @Button(REMOVE_CANCEL_ID)
+  async cancelRemove(@Context() [interaction]: ButtonContext) {
+    await interaction.update({ content: 'Remoção cancelada.', embeds: [], components: [] });
+  }
+}
+
+function requester(interaction: {
+  guildId: string;
+  user: { id: string };
+  memberPermissions: { has: (p: bigint) => boolean } | null;
+}): Requester {
+  return {
+    guildId: interaction.guildId,
+    userId: interaction.user.id,
+    isServerAdmin: interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false,
+  };
 }

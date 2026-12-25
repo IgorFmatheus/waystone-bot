@@ -26,7 +26,7 @@ Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundr
    `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=361045814288`
 3. Coloque o ID do servidor em `DISCORD_DEV_GUILD_ID`, para os comandos aparecerem na hora.
 4. Em `instances.yaml`, ponha o ID do servidor em `servidores` e o seu em `mestres`.
-5. Rode `/world add` e escolha a instância.
+5. Rode `/world add` e escolha a instância. Para desfazer, use `/world remove`: os cargos e o cadastro saem, e os canais ficam arquivados.
 
 As permissões do link são as que o bot usa para criar a mesa: ver e gerenciar canais, cargos, mensagens e tópicos, e criar tópicos privados.
 
