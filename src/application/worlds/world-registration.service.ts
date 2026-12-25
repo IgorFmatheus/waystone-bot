@@ -5,6 +5,7 @@ import { FoundryConnections } from '../../foundry/foundry-connections.js';
 import type { TableRow } from '../../persistence/schema.js';
 import { TablesRepository } from '../../persistence/tables.repository.js';
 import { SystemRegistry } from '../../systems/core/system-registry.js';
+import { canManageInstance } from './authorization.js';
 
 /** O que o mestre confere antes de confirmar o cadastro. */
 export interface WorldPreview {
@@ -35,7 +36,7 @@ export class WorldRegistrationService {
 
   /** Instâncias que este mestre pode cadastrar neste servidor. */
   authorizedInstances(guildId: string, userId: string): FoundryInstanceConfig[] {
-    return this.foundry.instances().filter((i) => isAuthorized(i, guildId, userId));
+    return this.foundry.instances().filter((i) => canManageInstance(i, guildId, userId));
   }
 
   /** Confere a autorização e o mundo ativo da instância, sem alterar nada. */
@@ -96,10 +97,6 @@ export class WorldRegistrationService {
       ...resources,
     });
   }
-}
-
-function isAuthorized(instance: FoundryInstanceConfig, guildId: string, userId: string): boolean {
-  return instance.servidores.includes(guildId) && instance.mestres.includes(userId);
 }
 
 function alreadyRegistered(existing: TableRow, guildId: string): UserError {

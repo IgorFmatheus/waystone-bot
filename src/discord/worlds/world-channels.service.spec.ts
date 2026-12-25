@@ -1,6 +1,8 @@
 import { ChannelType, type Guild } from 'discord.js';
 import { describe, expect, it } from 'vitest';
 import type { WorldPreview } from '../../application/worlds/world-registration.service.js';
+import { tableRow } from '../../persistence/testing.js';
+import type { TableRow } from '../../persistence/schema.js';
 import { WorldChannelsService } from './world-channels.service.js';
 
 const PREVIEW: WorldPreview = {
@@ -12,7 +14,9 @@ const PREVIEW: WorldPreview = {
 };
 
 /** Servidor falso que registra o que foi criado e apagado. */
-function fakeGuild(options: { failOnChannel?: string; missing?: string[] } = {}) {
+function fakeGuild(
+  options: { failOnChannel?: string; missing?: string[]; missingRole?: string } = {},
+) {
   const log: string[] = [];
   let next = 0;
   const item = (label: string) => {
@@ -26,7 +30,10 @@ function fakeGuild(options: { failOnChannel?: string; missing?: string[] } = {})
     roles: {
       everyone: { id: 'everyone' },
       create: ({ name }: { name: string }) => Promise.resolve(item(`role:${name}`)),
-      delete: (id: string) => Promise.resolve(log.push(`delete ${id}`)),
+      delete: (id: string) =>
+        id === options.missingRole
+          ? Promise.reject(new Error('Unknown Role'))
+          : Promise.resolve(log.push(`delete ${id}`)),
     },
     channels: {
       create: ({ name, type }: { name: string; type: ChannelType }) => {
@@ -34,6 +41,8 @@ function fakeGuild(options: { failOnChannel?: string; missing?: string[] } = {})
         return Promise.resolve(item(type === ChannelType.GuildCategory ? 'category' : name));
       },
       delete: (id: string) => Promise.resolve(log.push(`delete ${id}`)),
+      edit: (id: string, { name }: { name: string }) =>
+        Promise.resolve(log.push(`rename ${id} ${name}`)),
     },
     members: {
       me: { permissions: { missing: () => options.missing ?? [] } },
@@ -81,5 +90,14 @@ describe('WorldChannelsService', () => {
     expect(() => {
       service.assertBotPermissions(guild);
     }).toThrow('ManageRoles, ManageChannels');
+  });
+
+  it('arquiva a mesa: apaga os cargos e renomeia a categoria', async () => {
+    const { guild, log } = fakeGuild({ missingRole: 'role-jogador' });
+    const table = { ...tableRow(), id: 1, status: 'active', createdAt: new Date() } as TableRow;
+
+    await service.archive(guild, table);
+
+    expect(log).toEqual(['delete role-mestre', 'rename cat Crônicas do Norte · arquivada']);
   });
 });

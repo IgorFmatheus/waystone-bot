@@ -75,7 +75,8 @@ Waystone
 - **Separação:** comandos, buscas e autocomplete só enxergam as mesas do servidor em que foram usados.
 - **Jogador em dois servidores:** tem um vínculo por mesa, sem mistura de fichas.
 - **Mudança de servidor:** o mestre remove a mesa com `/world remove` e a cadastra no outro. Os jogadores confirmam o vínculo de novo; as fichas não mudam.
-- **Bot removido de um servidor:** as mesas dele são suspensas, sem apagar os vínculos.
+- **Mesa removida:** o bot apaga os cargos e o cadastro, e a categoria fica arquivada com o histórico das conversas, visível só para administradores.
+- **Bot removido de um servidor:** as mesas dele são suspensas, sem apagar os vínculos, e voltam a valer se o bot voltar.
 
 ### Instâncias na VPS
 
@@ -226,21 +227,21 @@ As `capabilities` definem quais botões aparecem no Discord, que assim nunca ofe
 
 Os nomes dos comandos são em inglês e iguais para todos os sistemas; as mensagens do bot são em português. O painel do personagem é o acesso principal, com botões, e os comandos servem de atalho.
 
-| Comando          | Quem usa | Função                                                 |
-| ---------------- | -------- | ------------------------------------------------------ |
-| `/panel`         | Jogador  | Abre ou recria o painel do personagem                  |
-| `/sheet`         | Jogador  | Mostra a ficha                                         |
-| `/roll`          | Jogador  | Faz uma rolagem, com autocomplete do adaptador         |
-| `/resource`      | Jogador  | Altera um recurso, como pontos de vida                 |
-| `/action`        | Jogador  | Executa uma ação do sistema                            |
-| `/link`          | Jogador  | Pede o vínculo com um usuário do Foundry               |
-| `/unlink`        | Jogador  | Encerra o próprio vínculo                              |
-| `/world add`     | Mestre   | Cadastra o mundo ativo de uma instância neste servidor |
-| `/world remove`  | Mestre   | Remove a mesa deste servidor, sem alterar o Foundry    |
-| `/player link`   | Mestre   | Convida um jogador para o vínculo                      |
-| `/player unlink` | Mestre   | Encerra o vínculo de um jogador                        |
-| `/request`       | Mestre   | Pede um teste a um ou mais jogadores                   |
-| `/party`         | Mestre   | Mostra o grupo e os vínculos pendentes                 |
+| Comando          | Quem usa | Função                                                                  |
+| ---------------- | -------- | ----------------------------------------------------------------------- |
+| `/panel`         | Jogador  | Abre ou recria o painel do personagem                                   |
+| `/sheet`         | Jogador  | Mostra a ficha                                                          |
+| `/roll`          | Jogador  | Faz uma rolagem, com autocomplete do adaptador                          |
+| `/resource`      | Jogador  | Altera um recurso, como pontos de vida                                  |
+| `/action`        | Jogador  | Executa uma ação do sistema                                             |
+| `/link`          | Jogador  | Pede o vínculo com um usuário do Foundry                                |
+| `/unlink`        | Jogador  | Encerra o próprio vínculo                                               |
+| `/world add`     | Mestre   | Cadastra o mundo ativo de uma instância neste servidor                  |
+| `/world remove`  | Mestre   | Remove a mesa deste servidor e arquiva os canais, sem alterar o Foundry |
+| `/player link`   | Mestre   | Convida um jogador para o vínculo                                       |
+| `/player unlink` | Mestre   | Encerra o vínculo de um jogador                                         |
+| `/request`       | Mestre   | Pede um teste a um ou mais jogadores                                    |
+| `/party`         | Mestre   | Mostra o grupo e os vínculos pendentes                                  |
 
 ### Como incluir um sistema novo
 
@@ -295,9 +296,9 @@ O chat do Foundry aparece no Discord, para quem joga pelo celular acompanhar a c
 | Pública         | `#mesa`                                        |
 | Privada         | Tópico do personagem de quem rolou e `#mestre` |
 | Cega            | `#mestre`                                      |
-| Própria         | Tópico do personagem de quem rolou             |
+| Própria         | Resposta visível só para quem rolou pelo bot   |
 
-Quando quem rola é o mestre com um NPC, que não tem tópico, as rolagens privadas e próprias vão para `#mestre`. O jogador nunca vê no Discord algo que não veria no Foundry.
+Quando quem rola é o mestre com um NPC, que não tem tópico, as rolagens privadas e próprias vão para `#mestre`. A rolagem própria de um jogador não fica no tópico, que o mestre também vê; se foi feita direto no Foundry, ela não vai para o Discord. Ninguém vê no Discord algo que não veria no Foundry.
 
 - **Nível genérico:** autor (personagem ou NPC), título do cartão, fórmula, total e o texto sem HTML.
 - **Adaptadores:** detalham o cartão, como os sucessos e os dados de Fome em Vampiro.
@@ -332,7 +333,7 @@ No nível genérico, o bot sabe que o HP caiu 7 e quem fez a alteração, mas ne
 
 - **Organização:** em combate, as entradas ficam agrupadas por combate e rodada; fora dele, por sessão de jogo.
 - **Aviso no tópico:** o que acontece com o personagem sem ser ação dele, como dano, cura, efeito ou início do turno, também vira uma mensagem curta no tópico privado, para o jogador receber a notificação no celular.
-- **Visibilidade:** o histórico segue os modos de rolagem. Uma rolagem cega do mestre contra o personagem não aparece, mas o dano que ela causou aparece, como apareceria na ficha do Foundry.
+- **Visibilidade:** o histórico segue os modos de rolagem. Uma rolagem cega do mestre contra o personagem não aparece, mas o dano que ela causou aparece, como apareceria na ficha do Foundry. As rolagens próprias do jogador aparecem só para ele, nunca para o mestre.
 - **Desconexão:** o bot só registra o que vê conectado. Ao reconectar, compara a ficha com o cache e registra a diferença como alterações feitas enquanto ele estava fora.
 - **Telas:** filtros Combate atual e Tudo, em páginas que respeitam o limite de tamanho do Discord.
 - **Combate só leitura:** o bot lê o combate do Foundry para organizar o histórico; controlar turnos pelo Discord continua para depois da etapa 6.

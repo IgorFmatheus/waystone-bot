@@ -5,6 +5,7 @@ import type {
   TableResources,
   WorldPreview,
 } from '../../application/worlds/world-registration.service.js';
+import type { TableRow } from '../../persistence/schema.js';
 import { BOT_PERMISSIONS, roleNames, worldLayout, type ChannelKey } from './world-layout.js';
 
 const CHANNEL_FIELDS: Record<ChannelKey, keyof TableResources> = {
@@ -87,6 +88,22 @@ export class WorldChannelsService {
     }
   }
 
+  /**
+   * Arquiva uma mesa removida: apaga os cargos e renomeia a categoria. Os canais ficam com o
+   * histórico, visíveis só para administradores. Falhas viram aviso no log, sem interromper.
+   */
+  async archive(guild: Guild, table: TableRow): Promise<void> {
+    const reason = `Mesa ${table.worldTitle} removida`;
+    await this.rollback([
+      { delete: () => guild.roles.delete(table.playerRoleId, reason) },
+      { delete: () => guild.roles.delete(table.gmRoleId, reason) },
+      {
+        delete: () =>
+          guild.channels.edit(table.categoryId, { name: archivedName(table.worldTitle), reason }),
+      },
+    ]);
+  }
+
   /** Apaga a mesa do Discord: canais, categoria e cargos, nessa ordem. */
   async remove(guild: Guild, resources: TableResources): Promise<void> {
     const ids = [
@@ -112,6 +129,10 @@ export class WorldChannelsService {
       }
     }
   }
+}
+
+export function archivedName(worldTitle: string): string {
+  return `${worldTitle.slice(0, 88)} · arquivada`;
 }
 
 function required(id: string | undefined): string {
