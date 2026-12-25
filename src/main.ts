@@ -18,5 +18,6 @@ async function bootstrap() {
 
 bootstrap().catch((error: unknown) => {
   new Logger('Bootstrap').fatal(error);
-  process.exit(1);
+  // process.exit() com conexões ainda fechando derruba a libuv no Windows
+  process.exitCode = 1;
 });

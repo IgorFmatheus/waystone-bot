@@ -1,3 +1,5 @@
 dist/
 coverage/
 pnpm-lock.yaml
+# gerado pelo drizzle-kit
+drizzle/

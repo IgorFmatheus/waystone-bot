@@ -11,6 +11,11 @@ export type AdapterFactory = (foundry: FoundryClient) => SystemAdapter;
 export class SystemRegistry {
   constructor(private readonly specializations: ReadonlyMap<string, AdapterFactory> = new Map()) {}
 
+  /** Nível de suporte do sistema, mostrado ao mestre no cadastro do mundo. */
+  level(systemId: string): 'specialization' | 'generic' {
+    return this.specializations.has(systemId) ? 'specialization' : 'generic';
+  }
+
   create(systemId: string, foundry: FoundryClient): SystemAdapter {
     const specialization = this.specializations.get(systemId);
     return specialization ? specialization(foundry) : new GenericAdapter(foundry, systemId);

@@ -17,7 +17,18 @@ cp instances.example.yaml instances.yaml   # instâncias do Foundry
 pnpm start:dev
 ```
 
-Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundry rodando.
+Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundry rodando. O banco SQLite é criado em `DATABASE_PATH`, e as migrações rodam na inicialização.
+
+### Bot no Discord
+
+1. No [Developer Portal](https://discord.com/developers/applications), crie a aplicação e copie o token do bot para `DISCORD_TOKEN`.
+2. Convide o bot para o servidor de teste, trocando `APPLICATION_ID`:
+   `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=361045814288`
+3. Coloque o ID do servidor em `DISCORD_DEV_GUILD_ID`, para os comandos aparecerem na hora.
+4. Em `instances.yaml`, ponha o ID do servidor em `servidores` e o seu em `mestres`.
+5. Rode `/world add` e escolha a instância.
+
+As permissões do link são as que o bot usa para criar a mesa: ver e gerenciar canais, cargos, mensagens e tópicos, e criar tópicos privados.
 
 | Comando          | O que faz                                     |
 | ---------------- | --------------------------------------------- |
@@ -33,15 +44,17 @@ Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundr
 
 ```
 src/
+  application/    regras do bot, como o cadastro de mundos
   common/         erros com mensagem para o jogador
   config/         variáveis de ambiente e instances.yaml
   dice/           validação e cálculo das fórmulas de dados
-  discord/        comandos, embeds, componentes
+  discord/        comandos, embeds, componentes; worlds/ tem o /world add
   foundry/        interface FoundryClient, conexões por instância e fake/
+  persistence/    SQLite com Drizzle; migrações em drizzle/
   systems/core/   contrato SystemAdapter, GenericAdapter e registro
 ```
 
-As pastas `application/`, `persistence/` e `foundry/playwright/` e os adaptadores de sistema entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
+O `foundry/playwright/` e os adaptadores de cada sistema entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
 
 ## Fluxo de trabalho
 

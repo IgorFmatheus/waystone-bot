@@ -14,6 +14,7 @@ describe('SystemRegistry', () => {
     );
 
     expect(registry.create('wod5e', foundry)).toBeInstanceOf(SpecialAdapter);
+    expect(registry.level('wod5e')).toBe('specialization');
   });
 
   it('cai no genérico para sistemas sem especialização', () => {
@@ -21,5 +22,6 @@ describe('SystemRegistry', () => {
 
     expect(adapter).toBeInstanceOf(GenericAdapter);
     expect(adapter.systemId).toBe('dnd5e');
+    expect(new SystemRegistry().level('dnd5e')).toBe('generic');
   });
 });

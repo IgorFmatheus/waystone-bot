@@ -39,6 +39,10 @@ export class FoundryConnections implements OnModuleInit {
     return [...this.connections.keys()];
   }
 
+  instances(): FoundryInstanceConfig[] {
+    return [...this.connections.values()].map((c) => c.config);
+  }
+
   instance(instanceId: string): FoundryInstanceConfig {
     return this.connection(instanceId).config;
   }

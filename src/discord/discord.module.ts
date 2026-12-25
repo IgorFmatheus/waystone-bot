@@ -2,11 +2,16 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IntentsBitField } from 'discord.js';
 import { NecordModule } from 'necord';
+import { ApplicationModule } from '../application/application.module.js';
 import type { Env } from '../config/env.js';
 import { ReadyListener } from './ready.listener.js';
+import { InstanceAutocomplete } from './worlds/instance.autocomplete.js';
+import { WorldChannelsService } from './worlds/world-channels.service.js';
+import { WorldCommands } from './worlds/world.commands.js';
 
 @Module({
   imports: [
+    ApplicationModule,
     NecordModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => {
@@ -20,6 +25,6 @@ import { ReadyListener } from './ready.listener.js';
       },
     }),
   ],
-  providers: [ReadyListener],
+  providers: [ReadyListener, WorldCommands, WorldChannelsService, InstanceAutocomplete],
 })
 export class DiscordModule {}
