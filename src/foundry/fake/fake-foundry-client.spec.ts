@@ -64,4 +64,16 @@ describe('FakeFoundryClient', () => {
     ]);
     await expect(client.getTrackedAttributes('npc')).resolves.toEqual([]);
   });
+
+  it('lista os usuários do mundo com o personagem selecionado', async () => {
+    const users = await new FakeFoundryClient().listUsers();
+
+    expect(users).toContainEqual({
+      id: 'user-ana',
+      name: 'Ana',
+      isGM: false,
+      characterId: 'helena',
+    });
+    expect(users.filter((u) => u.isGM).map((u) => u.id)).toEqual(['gamemaster']);
+  });
 });

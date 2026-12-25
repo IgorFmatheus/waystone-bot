@@ -7,6 +7,7 @@ import {
   type ActorData,
   type FoundryClient,
   type FoundryEvent,
+  type FoundryUser,
   type RollCommand,
   type RollResult,
   type WorldStatus,
@@ -34,6 +35,10 @@ export class FakeFoundryClient implements FoundryClient {
 
   async getActor(actorId: string): Promise<ActorData> {
     return structuredClone(this.findActor(actorId));
+  }
+
+  async listUsers(): Promise<FoundryUser[]> {
+    return structuredClone(this.world.users);
   }
 
   async getTrackedAttributes(actorType: string): Promise<string[]> {
