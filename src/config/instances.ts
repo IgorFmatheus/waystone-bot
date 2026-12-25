@@ -5,7 +5,8 @@ import { z } from 'zod';
 const discordId = z.string().regex(/^\d+$/, 'use o ID numérico do Discord');
 
 export const instanceSchema = z.object({
-  id: z.string().min(1),
+  // aparece em IDs de botões do Discord, que têm até 100 caracteres
+  id: z.string().regex(/^[a-z0-9-]{1,32}$/, 'use até 32 letras minúsculas, números e hífens'),
   url: z.url(),
   usuario: z.string().min(1),
   senhaEnv: z.string().regex(/^[A-Z0-9_]+$/, 'use o nome de uma variável de ambiente'),
