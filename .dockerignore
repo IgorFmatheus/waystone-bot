@@ -1,0 +1,13 @@
+.git
+.github
+.husky
+.vscode
+node_modules
+dist
+coverage
+docs
+data
+.env
+.env.*
+instances.yaml
+*.log

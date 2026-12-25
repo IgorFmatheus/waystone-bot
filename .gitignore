@@ -1,0 +1,29 @@
+# dependências e build
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# ambiente e segredos
+.env
+.env.*
+!.env.example
+instances.yaml
+
+# dados locais
+data/
+*.sqlite
+*.sqlite-*
+
+# Playwright
+test-results/
+playwright-report/
+
+# editor e sistema
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+*.log
