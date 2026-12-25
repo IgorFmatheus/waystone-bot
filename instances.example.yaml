@@ -1,8 +1,9 @@
-# Copie para instances.yaml e ajuste. As senhas ficam no .env, nunca aqui.
+# Copie para instances.yaml e troque os IDs pelos do seu servidor e do mestre no Discord.
+# As senhas ficam no .env, nunca aqui.
 instancias:
   - id: vampire
     url: http://vampire:30004
     usuario: Waystone
     senhaEnv: FOUNDRY_VAMPIRE_SENHA
-    servidores: ['ID_DO_SERVIDOR']
-    mestres: ['ID_DO_MESTRE']
+    servidores: ['000000000000000000']
+    mestres: ['000000000000000000']

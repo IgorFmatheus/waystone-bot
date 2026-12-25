@@ -33,13 +33,15 @@ Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundr
 
 ```
 src/
+  common/         erros com mensagem para o jogador
   config/         variáveis de ambiente e instances.yaml
+  dice/           validação e cálculo das fórmulas de dados
   discord/        comandos, embeds, componentes
-  foundry/        interface FoundryClient; depois fake/ e playwright/
-  systems/core/   contrato SystemAdapter
+  foundry/        interface FoundryClient, conexões por instância e fake/
+  systems/core/   contrato SystemAdapter, GenericAdapter e registro
 ```
 
-As pastas `application/` e `persistence/` e os adaptadores entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
+As pastas `application/`, `persistence/` e `foundry/playwright/` e os adaptadores de sistema entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
 
 ## Fluxo de trabalho
 
