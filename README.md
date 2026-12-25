@@ -29,6 +29,7 @@ Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundr
 5. Rode `/world add` e escolha a instância. Para desfazer, use `/world remove`: os cargos e o cadastro saem, e os canais ficam arquivados.
 6. Em um canal da mesa, convide jogadores com `/player link`, ou peça para eles usarem `/link`. O vínculo vale quando o mestre e o jogador confirmam; no mundo simulado, os usuários do Foundry são Ana, Bruno e Carla.
 7. Ao ativar o vínculo, o personagem selecionado no usuário do Foundry ganha um tópico privado em `#personagens`, com o painel fixado (Ana tem Helena, Bruno tem Doran; Carla não tem personagem). `/panel` recria o painel e `/sheet` mostra a ficha.
+8. No painel, **Rolar** abre a tela de rolagem e **Recursos** ajusta valores com −, + e desfazer. Os comandos `/roll` e `/resource` fazem o mesmo. A rolagem pública vai para `#mesa`, a privada para o tópico e `#mestre`, a cega só para `#mestre`, e a própria fica só com quem rolou.
 
 As permissões do link são as que o bot usa para criar a mesa: ver e gerenciar canais, cargos, mensagens e tópicos, e criar tópicos privados.
 

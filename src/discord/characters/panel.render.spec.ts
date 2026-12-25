@@ -64,11 +64,27 @@ describe('panelMessage', () => {
   });
 
   it('leva a mesa e o personagem nos botões', () => {
-    const ids = json(panelMessage(panel())).components.map((c) =>
-      'custom_id' in c ? c.custom_id : '',
+    const ids = (p: PanelData) =>
+      json(panelMessage(p)).components.map((c) => ('custom_id' in c ? c.custom_id : ''));
+
+    expect(ids(panel())).toEqual([
+      'panel/roll/3/helena',
+      'panel/resources/3/helena',
+      'panel/sheet/3/helena',
+      'panel/items/3/helena',
+    ]);
+    expect(ids(panel({ capabilities: ['sheet'] }))).toEqual(['panel/sheet/3/helena']);
+  });
+
+  it('oferece repetir a última rolagem', () => {
+    const { components } = json(
+      panelMessage(panel({ lastRoll: { formula: '1d20 + 3', total: 17 } })),
     );
 
-    expect(ids).toEqual(['panel/sheet/3/helena', 'panel/items/3/helena']);
+    expect(components[1]).toMatchObject({
+      custom_id: 'panel/repeat/3/helena',
+      label: 'Repetir 1d20 + 3',
+    });
   });
 
   it('avisa quando o mundo está offline', () => {

@@ -10,6 +10,9 @@ import type { PanelData } from '../../application/characters/character.service.j
 import type { SheetResource, SheetView } from '../../systems/core/system-adapter.js';
 
 export const PANEL_IDS = {
+  roll: 'panel/roll',
+  repeat: 'panel/repeat',
+  resources: 'panel/resources',
   sheet: 'panel/sheet',
   items: 'panel/items',
   section: 'sheet/section',
@@ -26,7 +29,7 @@ export function bar(value: number, max: number): string {
   return '▰'.repeat(filled) + '▱'.repeat(BAR_SIZE - filled);
 }
 
-function resourceLines(resources: SheetResource[]): string[] {
+export function resourceLines(resources: SheetResource[]): string[] {
   return resources.map((r) =>
     r.max === undefined
       ? `**${r.label}** ${r.value}`
@@ -58,23 +61,29 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
   }
 
   const target = `${table.id}/${sheet.actorId}`;
-  const buttons = [
-    new ButtonBuilder()
-      .setCustomId(`${PANEL_IDS.sheet}/${target}`)
-      .setLabel('Ficha')
-      .setStyle(ButtonStyle.Secondary),
-  ];
+  const button = (id: string, label: string, style = ButtonStyle.Secondary) =>
+    new ButtonBuilder().setCustomId(`${id}/${target}`).setLabel(label).setStyle(style);
+
+  const play: ButtonBuilder[] = [];
+  if (panel.capabilities.includes('formulaRoll')) {
+    play.push(button(PANEL_IDS.roll, 'Rolar', ButtonStyle.Primary));
+    if (panel.lastRoll) {
+      play.push(button(PANEL_IDS.repeat, `Repetir ${panel.lastRoll.formula}`.slice(0, 80)));
+    }
+  }
+  const view: ButtonBuilder[] = [];
+  if (panel.capabilities.includes('resources') && sheet.resources.length > 0) {
+    view.push(button(PANEL_IDS.resources, 'Recursos'));
+  }
+  view.push(button(PANEL_IDS.sheet, 'Ficha'));
   if (panel.capabilities.includes('items') && sheet.sections.length > 0) {
-    buttons.push(
-      new ButtonBuilder()
-        .setCustomId(`${PANEL_IDS.items}/${target}`)
-        .setLabel('Itens')
-        .setStyle(ButtonStyle.Secondary),
-    );
+    view.push(button(PANEL_IDS.items, 'Itens'));
   }
   return {
     embeds: [embed],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)],
+    components: [play, view]
+      .filter((row) => row.length > 0)
+      .map((row) => new ActionRowBuilder<ButtonBuilder>().addComponents(row)),
   };
 }
 
