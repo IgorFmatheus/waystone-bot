@@ -1,5 +1,9 @@
 allowBuilds:
   # verifica o binário nativo do SWC na instalação
   '@swc/core': true
+  # traz binários Node-API pré-compilados; o node-gyp automático é desnecessário
+  better-sqlite3: false
+  # o binário vem nas dependências opcionais; o script só confere
+  esbuild: false
   # postinstall só exibe o banner do opencollective
   necord: false

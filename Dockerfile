@@ -18,6 +18,7 @@ ENV NODE_ENV=production
 COPY --from=build --chown=pwuser:pwuser /app/package.json ./
 COPY --from=build --chown=pwuser:pwuser /app/node_modules ./node_modules
 COPY --from=build --chown=pwuser:pwuser /app/dist ./dist
+COPY --from=build --chown=pwuser:pwuser /app/drizzle ./drizzle
 RUN mkdir -p /app/data && chown pwuser:pwuser /app/data
 USER pwuser
 CMD ["node", "dist/main.js"]
