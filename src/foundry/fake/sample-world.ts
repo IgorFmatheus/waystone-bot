@@ -1,9 +1,10 @@
-import type { ActorData } from '../foundry-client.js';
+import type { ActorData, FoundryUser } from '../foundry-client.js';
 
 export interface FakeWorld {
   worldId: string;
   worldTitle: string;
   systemId: string;
+  users: FoundryUser[];
   actors: ActorData[];
   trackedAttributes: Record<string, string[]>;
 }
@@ -15,6 +16,12 @@ export function sampleWorld(): FakeWorld {
     worldTitle: 'Mundo de Teste',
     systemId: 'waystone-fake',
     trackedAttributes: { character: ['attributes.hp', 'attributes.mana'] },
+    users: [
+      { id: 'gamemaster', name: 'Mestre', isGM: true },
+      { id: 'user-ana', name: 'Ana', isGM: false, characterId: 'helena' },
+      { id: 'user-bruno', name: 'Bruno', isGM: false, characterId: 'doran' },
+      { id: 'user-carla', name: 'Carla', isGM: false },
+    ],
     actors: [
       {
         id: 'helena',

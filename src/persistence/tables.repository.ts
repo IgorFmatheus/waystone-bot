@@ -19,6 +19,23 @@ export class TablesRepository {
       .get();
   }
 
+  /** A mesa dona de uma categoria do Discord; é assim que um canal define o contexto. */
+  findByCategory(guildId: string, categoryId: string): TableRow | undefined {
+    return this.database.db
+      .select()
+      .from(tables)
+      .where(and(eq(tables.guildId, guildId), eq(tables.categoryId, categoryId)))
+      .get();
+  }
+
+  setInvitesChannel(id: number, channelId: string): void {
+    this.database.db
+      .update(tables)
+      .set({ invitesChannelId: channelId })
+      .where(eq(tables.id, id))
+      .run();
+  }
+
   listByGuild(guildId: string): TableRow[] {
     return this.database.db.select().from(tables).where(eq(tables.guildId, guildId)).all();
   }

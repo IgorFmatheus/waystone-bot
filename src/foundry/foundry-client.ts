@@ -11,6 +11,15 @@ export interface WorldStatus {
   systemId?: string;
 }
 
+/** Usuário do Foundry; cada jogador tem o seu, criado pelo mestre. */
+export interface FoundryUser {
+  id: string;
+  name: string;
+  isGM: boolean;
+  /** Personagem selecionado no usuário: vira o personagem principal no Discord. */
+  characterId?: string;
+}
+
 export interface ItemData {
   id: string;
   name: string;
@@ -69,6 +78,7 @@ export class ActorNotFoundError extends UserError {
 export interface FoundryClient {
   getStatus(): Promise<WorldStatus>;
   getActor(actorId: string): Promise<ActorData>;
+  listUsers(): Promise<FoundryUser[]>;
   /**
    * Caminhos dos recursos em barra que o sistema declara para um tipo de ator, como
    * `attributes.hp`; no Foundry vêm de `TokenDocument.getTrackedAttributes`.
