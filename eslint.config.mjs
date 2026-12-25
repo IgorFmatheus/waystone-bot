@@ -30,5 +30,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // os clientes simulados cumprem interfaces assíncronas sem esperar nada
+    files: ['src/**/fake/**/*.ts'],
+    rules: { '@typescript-eslint/require-await': 'off' },
+  },
   prettier,
 );

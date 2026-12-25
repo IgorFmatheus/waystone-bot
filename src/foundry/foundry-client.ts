@@ -1,50 +1,79 @@
 import type { Observable } from 'rxjs';
+import { UserError } from '../common/errors.js';
+import type { DiceRoll } from '../dice/formula.js';
 
 /** Situação do mundo ativo em uma instância do Foundry. */
 export interface WorldStatus {
   online: boolean;
   worldId?: string;
+  worldTitle?: string;
   /** Igual ao `game.system.id` do Foundry; escolhe o adaptador de sistema. */
   systemId?: string;
 }
 
-/** Dados brutos de um ator, como o Foundry os entrega. */
+export interface ItemData {
+  id: string;
+  name: string;
+  type: string;
+  img?: string;
+}
+
+/** Dados de um ator, como o Foundry os entrega. */
 export interface ActorData {
   id: string;
   name: string;
+  type: string;
   img?: string;
+  /** Usuários do Foundry com permissão de Proprietário. */
   ownerUserIds: string[];
   system: Record<string, unknown>;
+  items: ItemData[];
 }
 
+/** Modos de rolagem do Foundry: pública, privada (mestre), cega e própria. */
 export type RollMode = 'publicroll' | 'gmroll' | 'blindroll' | 'selfroll';
 
 export interface RollCommand {
   actorId: string;
+  /** Fórmula já validada por `parseFormula`. */
   formula: string;
   mode: RollMode;
   flavor?: string;
 }
 
 export interface RollResult {
-  total: number;
   formula: string;
+  total: number;
+  dice: DiceRoll[];
   /** Mensagem criada no chat do Foundry, para não duplicar no Discord. */
   chatMessageId?: string;
-  details?: Record<string, unknown>;
 }
 
+/** Alterações no formato de `Actor#update`, com caminhos como `system.attributes.hp.value`. */
 export type ActorChanges = Record<string, unknown>;
 
 export type FoundryEvent =
   | { type: 'status'; status: WorldStatus }
   | { type: 'actorUpdated'; actorId: string }
-  | { type: 'chatMessage'; messageId: string; mode: RollMode };
+  | { type: 'chatMessage'; messageId: string; actorId?: string; mode: RollMode };
+
+export class ActorNotFoundError extends UserError {
+  override name = 'ActorNotFoundError';
+
+  constructor(readonly actorId: string) {
+    super('Personagem não encontrado no Foundry.');
+  }
+}
 
 /** Única porta de acesso ao Foundry: o cliente simulado e o real a implementam. */
 export interface FoundryClient {
   getStatus(): Promise<WorldStatus>;
   getActor(actorId: string): Promise<ActorData>;
+  /**
+   * Caminhos dos recursos em barra que o sistema declara para um tipo de ator, como
+   * `attributes.hp`; no Foundry vêm de `TokenDocument.getTrackedAttributes`.
+   */
+  getTrackedAttributes(actorType: string): Promise<string[]>;
   roll(req: RollCommand): Promise<RollResult>;
   updateActor(actorId: string, changes: ActorChanges): Promise<void>;
   readonly events$: Observable<FoundryEvent>;
