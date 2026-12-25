@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nestjs:
+        patterns: ['@nestjs/*']
+      lint:
+        patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'eslint-*', 'prettier']
+      test:
+        patterns: ['vitest', '@vitest/*', 'unplugin-swc']
+    ignore:
+      # a versão da imagem do Playwright no Dockerfile precisa mudar junto
+      - dependency-name: playwright
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
+      # o @nestjs/cli e o typescript-eslint ainda não aceitam o TypeScript 7
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: build
+      include: scope
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
