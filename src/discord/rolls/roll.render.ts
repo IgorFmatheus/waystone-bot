@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
@@ -12,9 +13,11 @@ import {
 } from 'discord.js';
 import type { RollOutcome } from '../../application/rolls/roll.service.js';
 import type { DiceRoll } from '../../dice/formula.js';
-import type { RollMode } from '../../foundry/foundry-client.js';
+import { outcomeDetails, successCount, v5Outcome } from '../../dice/v5.js';
+import type { RollMode, V5Dice } from '../../foundry/foundry-client.js';
 import type { RollOption } from '../../systems/core/system-adapter.js';
 import { SHEET_ROLL_ID } from '../characters/panel.render.js';
+import { DICE_FILE, diceImage } from './dice.image.js';
 
 export const ROLL_IDS = {
   set: 'roll/set',
@@ -23,6 +26,7 @@ export const ROLL_IDS = {
   write: 'roll/write',
   formula: 'roll/formula',
   favorite: 'roll/fav',
+  willpower: 'roll/wp',
   fromSheet: SHEET_ROLL_ID,
 } as const;
 
@@ -213,4 +217,107 @@ export function rollResult(outcome: RollOutcome): EmbedBuilder {
     )
     .setDescription(lines.join('\n'))
     .setFooter({ text: MODES[outcome.mode].split(':')[0] ?? '' });
+}
+
+/** Mensagem do resultado: o cartão, a imagem dos dados e o menu de rerrolagem, se houver. */
+export interface RollCard {
+  embeds: EmbedBuilder[];
+  files?: AttachmentBuilder[];
+  components?: ActionRowBuilder<StringSelectMenuBuilder>[];
+}
+
+const V5_ACCENT = 0x8b1e2d;
+const NO_DICE = '-';
+
+/** Valores de 1 a 10 em um caractere cada, com 0 no lugar do 10, para caber no ID. */
+export function encodeDice(values: number[]): string {
+  return values.length > 0 ? values.map((v) => String(v % 10)).join('') : NO_DICE;
+}
+
+export function decodeDice(text: string): number[] {
+  if (text === NO_DICE) return [];
+  // só dígitos de 0 a 9, um por dado
+  return Array.from(text.matchAll(/\d/g), ([c]) => (c === '0' ? 10 : Number(c)));
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Linhas do resultado de V5: os sucessos em destaque, como título grande, e o resultado contra
+ * a dificuldade; no Teste de sangue e no Remorso, o resumo do sistema no lugar dos sucessos.
+ */
+export function v5Headline(v5: V5Dice, summary?: string): string[] {
+  const result = v5Outcome(v5.basic, v5.hunger, v5.difficulty);
+  const details = outcomeDetails(result);
+  const lines =
+    v5.kind === 'pool'
+      ? [
+          `# ${successCount(result.successes)}`,
+          ...(details.length > 0 ? [`**${capitalize(details.join(' · '))}**`] : []),
+        ]
+      : [`# ${summary ?? successCount(result.successes)}`];
+  if (v5.note) lines.push(`*${v5.note}*`);
+  return lines;
+}
+
+/**
+ * Cartão de uma rolagem de V5: o nome da rolagem, os sucessos em destaque, o resultado contra
+ * a dificuldade e os dados desenhados um a um. Rolagens de parada ganham o menu para
+ * rerrolar até 3 dados comuns com Força de Vontade; `target` diz de quem é a rolagem.
+ */
+export function rollCard(
+  outcome: RollOutcome,
+  target?: { tableId: number; actorId: string },
+): RollCard {
+  const v5 = outcome.result.v5;
+  if (!v5) return { embeds: [rollResult(outcome)] };
+  const lines = v5Headline(v5, outcome.result.summary);
+  const footer = [
+    MODES[outcome.mode].split(':')[0] ?? '',
+    ...(v5.rerolled?.length ? ['rerrolada com Força de Vontade'] : []),
+  ];
+  const embed = new EmbedBuilder()
+    .setColor(V5_ACCENT)
+    .setAuthor({ name: outcome.actorName.slice(0, 256) })
+    .setTitle((outcome.label ?? 'Rolagem').slice(0, 256))
+    .setDescription(lines.join('\n'))
+    .setImage(`attachment://${DICE_FILE}`)
+    .setFooter({ text: footer.join(' · ') });
+  const canReroll =
+    target && v5.kind === 'pool' && v5.rerollable && !v5.rerolled?.length && v5.basic.length > 0;
+  const components = canReroll
+    ? [
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+          new StringSelectMenuBuilder()
+            .setCustomId(
+              [
+                ROLL_IDS.willpower,
+                String(target.tableId),
+                target.actorId,
+                outcome.mode,
+                String(v5.difficulty),
+                encodeDice(v5.basic),
+                encodeDice(v5.hunger),
+              ].join('/'),
+            )
+            .setPlaceholder('Rerrolar com Força de Vontade (até 3 dados comuns)')
+            .setMinValues(1)
+            .setMaxValues(Math.min(3, v5.basic.length))
+            .addOptions(
+              v5.basic.slice(0, 25).map((value, i) => ({
+                label: `Dado ${String(i + 1)}: ${String(value)}`,
+                value: String(i),
+                description: value >= 6 ? (value === 10 ? 'crítico' : 'sucesso') : 'falha',
+              })),
+            ),
+        ),
+      ]
+    : [];
+  return {
+    embeds: [embed],
+    files: [new AttachmentBuilder(diceImage(v5), { name: DICE_FILE })],
+    ...(components.length > 0 ? { components } : {}),
+  };
 }

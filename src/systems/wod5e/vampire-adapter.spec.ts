@@ -150,6 +150,83 @@ describe('VampireAdapter', () => {
     });
   });
 
+  it('usa o Blood Surge: Teste de sangue antes e dados pela Potência do Sangue', async () => {
+    // o Teste de sangue falha (3) e a Fome sobe para 3; Potência 1 soma 2 dados
+    const { adapter, foundry } = setup([3, 6]);
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+    expect((await adapter.dicePool('lucia')).surge).toBe(2);
+
+    const result = await adapter.roll('lucia', {
+      rollId: encodePool({
+        first: 'a_strength',
+        second: 's_brawl',
+        difficulty: 0,
+        modifier: 0,
+        surge: true,
+      }),
+      mode: 'publicroll',
+    });
+
+    expect(systemRoll).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ title: 'Teste de sangue: Blood Surge', hungerDice: 1 }),
+    );
+    // Força 2 + Briga 1 + 2 do Blood Surge = 5 dados, 3 deles de Fome
+    expect(systemRoll).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ basicDice: 2, hungerDice: 3 }),
+    );
+    expect(result.v5).toMatchObject({
+      kind: 'pool',
+      rerollable: true,
+      note: 'Blood Surge +2 dados: Fome 2 → 3',
+    });
+    expect(
+      await adapter.describeRoll(
+        'lucia',
+        encodePool({ first: 'a_strength', difficulty: 0, modifier: 0, surge: true }),
+      ),
+    ).toBe('Força, Blood Surge');
+  });
+
+  it('rerrola até 3 dados comuns com Força de Vontade, marcando 1 dano superficial', async () => {
+    const { adapter, foundry } = setup([9]);
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+
+    const result = await adapter.willpowerReroll('lucia', {
+      title: 'Força + Briga',
+      dice: { basic: [2, 7, 3], hunger: [1], difficulty: 2, kind: 'pool', rerollable: true },
+      indices: [0, 2, 2, 9],
+      mode: 'gmroll',
+    });
+
+    expect(systemRoll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Força + Briga: rerrolagem com Força de Vontade',
+        basicDice: 2,
+        hungerDice: 0,
+      }),
+    );
+    expect(result.v5).toMatchObject({ basic: [9, 7, 9], hunger: [1], rerolled: [0, 2] });
+    expect(result.total).toBe(3);
+    expect((await system(foundry)).willpower).toMatchObject({ superficial: 1 });
+    await expect(
+      adapter.willpowerReroll('lucia', {
+        title: 'x',
+        dice: {
+          basic: [2],
+          hunger: [],
+          difficulty: 0,
+          kind: 'pool',
+          rerollable: true,
+          rerolled: [0],
+        },
+        indices: [0],
+        mode: 'gmroll',
+      }),
+    ).rejects.toThrow(/não pode ser rerrolada/);
+  });
+
   it('carniçais não têm Fome nem Teste de sangue', async () => {
     const { adapter } = setup();
 

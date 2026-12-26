@@ -1,19 +1,14 @@
-import { fileURLToPath } from 'node:url';
-import { Resvg } from '@resvg/resvg-js';
 import type { SheetResource } from '../../systems/core/system-adapter.js';
+import { DISCORD_DARK, escapeXml as escape, svgToPng } from '../svg-png.js';
 
 /** Nome do anexo que o embed do painel usa como imagem. */
 export const RESOURCES_FILE = 'recursos.png';
 
-const FONTS = ['NotoSans-Regular.ttf', 'NotoSans-Bold.ttf'].map((name) =>
-  fileURLToPath(new URL(`../../../assets/fonts/${name}`, import.meta.url)),
-);
-
 /** Cores do tema escuro do Discord e as do desenho da Opção 1. */
 const COLOR = {
-  background: '#2b2d31',
-  title: '#ffffff',
-  detail: '#949ba4',
+  background: DISCORD_DARK.card,
+  title: DISCORD_DARK.text,
+  detail: DISCORD_DARK.muted,
   blood: '#d4485b',
   active: '#dbdee1',
   half: '#f0a332',
@@ -30,8 +25,6 @@ const GAP = 4;
 const ROW_GAP = 14;
 /** Largura média de um caractere no título, em negrito e normal, para saber se o detalhe cabe. */
 const CHAR = { bold: 7.9, regular: 6.1 } as const;
-/** Nitidez em telas de alta densidade: o Discord reduz a imagem para a largura lógica. */
-const SCALE = 2;
 
 type Box = 'blood' | 'active' | 'half' | 'empty';
 
@@ -48,10 +41,6 @@ export function trackBoxes(max: number, track: NonNullable<SheetResource['track'
     ...Array<Box>(half).fill('half'),
     ...Array<Box>(tail).fill('blood'),
   ];
-}
-
-function escape(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function amount(r: SheetResource): string {
@@ -119,9 +108,5 @@ export function resourcesSvg(resources: SheetResource[]): string {
 
 /** PNG dos recursos com caixinhas coloridas, como no desenho, já que texto no Discord não tem cor. */
 export function resourcesImage(resources: SheetResource[]): Buffer {
-  const resvg = new Resvg(resourcesSvg(resources), {
-    font: { fontFiles: FONTS, loadSystemFonts: false, defaultFontFamily: 'Noto Sans' },
-    fitTo: { mode: 'zoom', value: SCALE },
-  });
-  return resvg.render().asPng();
+  return svgToPng(resourcesSvg(resources));
 }

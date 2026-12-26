@@ -37,6 +37,7 @@ export function parsePoolState(params: {
   second: string;
   difficulty: string;
   modifier: string;
+  surge?: string;
   mode: string;
 }): PoolState {
   const clamp = (n: number, min: number, max: number) =>
@@ -46,16 +47,21 @@ export function parsePoolState(params: {
     ...(params.second && params.second !== NONE ? { second: params.second } : {}),
     difficulty: clamp(Number(params.difficulty), 0, POOL_LIMITS.maxDifficulty),
     modifier: clamp(Number(params.modifier), -POOL_LIMITS.maxModifier, POOL_LIMITS.maxModifier),
+    ...(params.surge === '1' ? { surge: true } : {}),
     mode: isRollMode(params.mode) ? params.mode : 'publicroll',
   };
 }
 
-/** Tamanho da parada antes de separar os dados de Fome. */
+/** Tamanho da parada antes de separar os dados de Fome, com os dados do Blood Surge. */
 export function poolSize(options: DicePoolOptions, state: PoolChoice): number {
   const value = (key: string | undefined, list: DicePoolOptions['first']) =>
     key ? (list.find((t) => t.key === key)?.value ?? 0) : 0;
+  const surge = state.surge ? (options.surge ?? 0) : 0;
   return Math.max(
-    value(state.first, options.first) + value(state.second, options.second) + state.modifier,
+    value(state.first, options.first) +
+      value(state.second, options.second) +
+      state.modifier +
+      surge,
     1,
   );
 }
@@ -73,10 +79,11 @@ export function poolScreen(
 ): BaseMessageOptions {
   const base = `${String(target.tableId)}/${target.actorId}`;
   const second = state.second ?? NONE;
-  const tail = `${String(state.difficulty)}/${String(state.modifier)}`;
+  const surgeFlag = (s: PoolState) => (s.surge ? '1' : '0');
+  const tail = `${String(state.difficulty)}/${String(state.modifier)}/${surgeFlag(state)}`;
   const set = (next: Partial<PoolState>, slot: string) => {
     const s = { ...state, ...next };
-    return `${POOL_IDS.set}/${base}/${s.first}/${s.second ?? NONE}/${String(s.difficulty)}/${String(s.modifier)}/${s.mode}/${slot}`;
+    return `${POOL_IDS.set}/${base}/${s.first}/${s.second ?? NONE}/${String(s.difficulty)}/${String(s.modifier)}/${surgeFlag(s)}/${s.mode}/${slot}`;
   };
   const button = (id: string, label: string, style = ButtonStyle.Secondary) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -133,11 +140,27 @@ export function poolScreen(
     `Rolar ${String(size)} ${size === 1 ? 'dado' : 'dados'}`,
     ButtonStyle.Primary,
   );
+  // Blood Surge: só para vampiros; liga e desliga, e o Teste de sangue vem na hora de rolar
+  const surge =
+    options.surge !== undefined
+      ? [
+          button(
+            set({ surge: !state.surge }, 'bs'),
+            state.surge
+              ? `Blood Surge ligado (+${String(options.surge)})`
+              : `Blood Surge (+${String(options.surge)})`,
+            state.surge ? ButtonStyle.Danger : ButtonStyle.Secondary,
+          ),
+        ]
+      : [];
 
   const details = [
     `Dificuldade: ${state.difficulty > 0 ? String(state.difficulty) : 'não informada'}`,
     ...(state.modifier !== 0
       ? [`Dados extras: ${state.modifier > 0 ? '+' : '−'}${String(Math.abs(state.modifier))}`]
+      : []),
+    ...(state.surge && options.surge !== undefined
+      ? [`Blood Surge: +${String(options.surge)} dados, com um Teste de sangue antes`]
       : []),
   ];
   const embed = new EmbedBuilder()
@@ -151,7 +174,7 @@ export function poolScreen(
       new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(secondSelect),
       new ActionRowBuilder<ButtonBuilder>().addComponents(adjust),
       new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mode),
-      new ActionRowBuilder<ButtonBuilder>().addComponents(go),
+      new ActionRowBuilder<ButtonBuilder>().addComponents(go, ...surge),
     ],
   };
 }

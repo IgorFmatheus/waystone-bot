@@ -1,16 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { channelMention, userMention, type EmbedBuilder, type Guild } from 'discord.js';
+import {
+  channelMention,
+  MessageFlags,
+  userMention,
+  type Guild,
+  type InteractionReplyOptions,
+} from 'discord.js';
 import type { Roller, RollOutcome } from '../../application/rolls/roll.service.js';
 import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
 import type { TableRow } from '../../persistence/schema.js';
 import { CharacterThreadsService } from '../characters/character-threads.service.js';
-import { rollResult } from './roll.render.js';
+import { rollCard, type RollCard } from './roll.render.js';
 
 export interface PublishedRoll {
   /** Frase para quem rolou: onde o resultado foi parar. */
   summary: string;
   /** Cartão do resultado para mostrar só a quem rolou, quando ele não foi publicado. */
-  privateResult?: EmbedBuilder;
+  privateResult?: RollCard;
 }
 
 /**
@@ -35,7 +41,8 @@ export class RollPublisher {
     outcome: RollOutcome,
   ): Promise<PublishedRoll> {
     const thread = this.threads.findByActor(table.id, actorId);
-    const card = { content: `${userMention(roller.userId)} rolou`, embeds: [rollResult(outcome)] };
+    const result = rollCard(outcome, { tableId: table.id, actorId });
+    const card = { content: `${userMention(roller.userId)} rolou`, ...result };
     const total = outcome.result.summary ?? String(outcome.result.total);
     let published: PublishedRoll;
     switch (outcome.mode) {
@@ -64,7 +71,7 @@ export class RollPublisher {
             summary: `Resultado **${total}** em ${channelMention(table.gmChannelId)}.`,
           };
         } else {
-          published = { summary: 'Só você vê este resultado.', privateResult: rollResult(outcome) };
+          published = { summary: 'Só você vê este resultado.', privateResult: result };
         }
         break;
     }
@@ -81,7 +88,7 @@ export class RollPublisher {
   private async send(
     guild: Guild,
     channelId: string,
-    message: { content: string; embeds: EmbedBuilder[] },
+    message: RollCard & { content: string },
   ): Promise<void> {
     const channel = await guild.channels.fetch(channelId).catch(() => null);
     if (!channel?.isSendable()) {
@@ -90,4 +97,16 @@ export class RollPublisher {
     }
     await channel.send({ ...message, allowedMentions: { parse: [] } });
   }
+}
+
+/**
+ * Mostra só a quem rolou o resultado que não foi publicado, numa mensagem à parte: ela leva
+ * a imagem dos dados e o menu de rerrolagem, que não cabem na tela de onde a rolagem saiu.
+ */
+export async function showPrivate(
+  interaction: { followUp(options: InteractionReplyOptions): Promise<unknown> },
+  published: PublishedRoll,
+): Promise<void> {
+  if (!published.privateResult) return;
+  await interaction.followUp({ ...published.privateResult, flags: MessageFlags.Ephemeral });
 }

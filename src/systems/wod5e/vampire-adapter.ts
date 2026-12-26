@@ -1,6 +1,7 @@
 import type { DiceRoll } from '../../dice/formula.js';
 import {
   applyDamage,
+  BLOOD_SURGE,
   bloodPotencyIndex,
   healDamage,
   MEND_AMOUNT,
@@ -35,6 +36,7 @@ import type {
   SheetTab,
   SheetView,
   SystemAction,
+  WillpowerReroll,
 } from '../core/system-adapter.js';
 import {
   ACTOR_TYPES,
@@ -116,7 +118,9 @@ export class VampireAdapter extends GenericAdapter {
   override async dicePool(actorId: string): Promise<DicePoolOptions> {
     const actor = await this.foundry.getActor(actorId);
     const rated = (group: Group) => traits(actor, group).filter((t) => t.value > 0);
+    const potency = bloodPotencyIndex(num(actor.system, 'blood.potency'));
     return {
+      ...(hasHunger(actor) ? { surge: BLOOD_SURGE[potency] } : {}),
       first: traits(actor, 'a'),
       second: [
         ...rated('s').sort((a, b) => b.value - a.value),
@@ -249,6 +253,7 @@ export class VampireAdapter extends GenericAdapter {
         ...view,
         text: undefined,
         summary: failures > 0 ? `Fome +${String(failures)}` : 'Fome não subiu',
+        v5: { basic, hunger, difficulty: 0, kind: 'rouse', rerollable: false },
       };
     }
     // o conteúdo é o cartão do sistema, que repete o que o resumo já diz
@@ -256,6 +261,7 @@ export class VampireAdapter extends GenericAdapter {
       ...view,
       text: undefined,
       summary: outcomeText(v5Outcome(basic, hunger, v5.difficulty ?? 0)),
+      v5: { basic, hunger, difficulty: v5.difficulty ?? 0, kind: 'pool', rerollable: false },
     };
   }
 
@@ -296,14 +302,28 @@ export class VampireAdapter extends GenericAdapter {
     return resources;
   }
 
+  /**
+   * Parada de atributo + habilidade. Com Blood Surge, o Teste de sangue vem antes, e a parada
+   * ganha os dados da Potência do Sangue com a Fome que ele deixar.
+   */
   private async rollPool(actor: ActorData, pool: PoolChoice, mode: RollMode): Promise<RollResult> {
     const first = traitValue(actor, pool.first);
     const second = pool.second ? traitValue(actor, pool.second) : 0;
     if (first === undefined || second === undefined) {
       throw new UnsupportedError('Esta característica não existe na ficha.');
     }
-    const size = first + second + pool.modifier;
-    const dice = splitPool(size, hasHunger(actor) ? num(actor.system, 'hunger.value') : 0);
+    let fresh = actor;
+    let surge = 0;
+    let note: string | undefined;
+    if (pool.surge) {
+      if (!hasHunger(actor)) throw new UnsupportedError('Só vampiros usam o Blood Surge.');
+      const rouse = await this.rouse(actor, 1, false, 'Teste de sangue: Blood Surge', mode);
+      surge = BLOOD_SURGE[bloodPotencyIndex(num(actor.system, 'blood.potency'))] ?? 1;
+      note = `Blood Surge +${String(surge)} dados: ${rouse.summary ?? ''}`;
+      fresh = await this.foundry.getActor(actor.id);
+    }
+    const size = first + second + pool.modifier + surge;
+    const dice = splitPool(size, hasHunger(fresh) ? num(fresh.system, 'hunger.value') : 0);
     const result = await this.foundry.systemRoll({
       system: 'wod5e',
       actorId: actor.id,
@@ -313,7 +333,52 @@ export class VampireAdapter extends GenericAdapter {
       hungerDice: dice.hunger,
       difficulty: pool.difficulty,
     });
-    return decorate(result, pool.difficulty);
+    return decorate(result, pool.difficulty, note);
+  }
+
+  /**
+   * Força de Vontade: rerrola até 3 dados comuns, nunca os de Fome, e marca 1 dano
+   * superficial na Força de Vontade, como nas regras de V5.
+   */
+  async willpowerReroll(actorId: string, req: WillpowerReroll): Promise<RollResult> {
+    const { dice } = req;
+    if (dice.kind !== 'pool' || !dice.rerollable || (dice.rerolled?.length ?? 0) > 0) {
+      throw new UnsupportedError('Esta rolagem não pode ser rerrolada.');
+    }
+    const picks = [...new Set(req.indices)]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < dice.basic.length)
+      .slice(0, 3);
+    if (picks.length === 0) throw new UnsupportedError('Escolha até 3 dados comuns para rerrolar.');
+    const actor = await this.foundry.getActor(actorId);
+    const rolled = await this.foundry.systemRoll({
+      system: 'wod5e',
+      actorId,
+      mode: req.mode,
+      title: `${req.title}: rerrolagem com Força de Vontade`,
+      basicDice: picks.length,
+      hungerDice: 0,
+      difficulty: dice.difficulty,
+    });
+    const fresh = splitDice(rolled.dice).basic;
+    const basic = dice.basic.map((v, i) => {
+      const at = picks.indexOf(i);
+      return at >= 0 ? (fresh[at] ?? v) : v;
+    });
+    const track = readTrack(actor.system, 'willpower');
+    await this.set(actorId, trackChanges('willpower', applyDamage(track, 1, 'superficial')));
+    const result = decorate(
+      {
+        formula: '',
+        total: 0,
+        dice: [toDiceRoll('dv', basic), toDiceRoll('dg', dice.hunger)].filter(
+          (d) => d.results.length > 0,
+        ),
+        ...(rolled.chatMessageId ? { chatMessageId: rolled.chatMessageId } : {}),
+      },
+      dice.difficulty,
+      dice.note,
+    );
+    return result.v5 ? { ...result, v5: { ...result.v5, rerolled: picks } } : result;
   }
 
   /**
@@ -371,7 +436,12 @@ export class VampireAdapter extends GenericAdapter {
           ? `Fome já no máximo (${String(max)})`
           : `Fome ${String(hunger)} → ${String(next)}`;
     }
-    return { ...result, formula: diceText(result.dice), summary };
+    return {
+      ...result,
+      formula: diceText(result.dice),
+      summary,
+      v5: { ...splitDice(result.dice), difficulty: 0, kind: 'rouse', rerollable: false },
+    };
   }
 
   /** Cura com sangue: um Teste de sangue que cura dano superficial pela Potência do Sangue. */
@@ -416,6 +486,7 @@ export class VampireAdapter extends GenericAdapter {
       summary: passed
         ? 'Remorso sentido: as Manchas somem'
         : `Sem remorso: Humanidade ${String(humanity)} → ${String(Math.max(humanity - 1, 0))}`,
+      v5: { ...splitDice(result.dice), difficulty: 0, kind: 'remorse', rerollable: false },
     };
   }
 
@@ -456,6 +527,7 @@ export class VampireAdapter extends GenericAdapter {
         difficulty: 0,
       }),
       0,
+      rouse ? `Teste de sangue: ${rouse.summary ?? ''}` : undefined,
     );
     return rouse
       ? { ...result, summary: `${rouse.summary ?? ''} · ${result.summary ?? ''}` }
@@ -657,6 +729,7 @@ export function poolLabel(actor: ActorData, pool: PoolChoice): string {
   if (pool.difficulty > 0) parts.push(`dificuldade ${String(pool.difficulty)}`);
   if (pool.modifier !== 0)
     parts.push(`${pool.modifier > 0 ? '+' : '−'}${String(Math.abs(pool.modifier))}`);
+  if (pool.surge) parts.push('Blood Surge');
   return parts.join(', ');
 }
 
@@ -775,8 +848,16 @@ function diceText(dice: DiceRoll[]): string {
   return parts.join(' + ');
 }
 
+/** Dados já rolados no formato do wod5e, como na rerrolagem: `dv` comuns e `dg` de Fome. */
+function toDiceRoll(kind: 'dv' | 'dg', values: number[]): DiceRoll {
+  return {
+    notation: `${String(values.length)}d${kind === 'dv' ? 'v' : 'g'}cs>5`,
+    results: values.map((value) => ({ value, kept: true })),
+  };
+}
+
 /** Resultado com o texto das regras de V5 e os dados com nome. */
-function decorate(result: RollResult, difficulty: number): RollResult {
+function decorate(result: RollResult, difficulty: number, note?: string): RollResult {
   const { basic, hunger } = splitDice(result.dice);
   const outcome = v5Outcome(basic, hunger, difficulty);
   return {
@@ -784,6 +865,14 @@ function decorate(result: RollResult, difficulty: number): RollResult {
     total: outcome.successes,
     formula: diceText(result.dice),
     summary: outcomeText(outcome),
+    v5: {
+      basic,
+      hunger,
+      difficulty,
+      kind: 'pool',
+      rerollable: basic.length > 0,
+      ...(note ? { note } : {}),
+    },
     dice: result.dice.map((d) => ({
       ...d,
       notation: kindOf(d) === 'hunger' ? 'Fome' : kindOf(d) === 'basic' ? 'Comuns' : d.notation,

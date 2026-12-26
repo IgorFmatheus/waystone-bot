@@ -3,6 +3,7 @@ import type {
   ChatRollData,
   RollMode,
   RollResult,
+  V5Dice,
 } from '../../foundry/foundry-client.js';
 
 /** Recursos que o adaptador oferece; definem quais botões aparecem no Discord. */
@@ -119,6 +120,18 @@ export interface PoolTrait {
 export interface DicePoolOptions {
   first: PoolTrait[];
   second: PoolTrait[];
+  /** Dados que o Blood Surge soma para este personagem; sem ele, a opção não aparece. */
+  surge?: number;
+}
+
+/** Rerrolagem de até 3 dados comuns de uma rolagem de parada, paga com Força de Vontade. */
+export interface WillpowerReroll {
+  /** Nome da rolagem, para o chat do Foundry. */
+  title: string;
+  dice: V5Dice;
+  /** Índices dos dados comuns a rerrolar. */
+  indices: number[];
+  mode: RollMode;
 }
 
 /** Cartão de uma mensagem do chat do Foundry no Discord. */
@@ -132,6 +145,8 @@ export interface ChatView {
   rolls: ChatRollData[];
   /** Resultado nas palavras do sistema, como "3 sucessos · crítico confuso". */
   summary?: string;
+  /** Dados de uma rolagem de World of Darkness, que o Discord desenha um a um. */
+  v5?: V5Dice;
 }
 
 /** Contrato de cada sistema de RPG: genérico, perfil JSON ou especialização. */
@@ -161,4 +176,6 @@ export interface SystemAdapter {
    * com anotações, biografia ou configurações ficam de fora.
    */
   sheetTabs(): SheetTab[];
+  /** Só em sistemas com Força de Vontade, como Vampiro: devolve a rolagem com os dados novos. */
+  willpowerReroll?(actorId: string, req: WillpowerReroll): Promise<RollResult>;
 }

@@ -1,6 +1,15 @@
 import type { APIEmbed } from 'discord.js';
 import { describe, expect, it } from 'vitest';
-import { formulaOf, parseState, rollResult, rollScreen, type RollState } from './roll.render.js';
+import {
+  decodeDice,
+  encodeDice,
+  formulaOf,
+  parseState,
+  rollCard,
+  rollResult,
+  rollScreen,
+  type RollState,
+} from './roll.render.js';
 
 /** Forma simples dos componentes, sem os tipos de união do Discord. */
 interface Plain {
@@ -129,5 +138,75 @@ describe('favoritas e rolagens com nome', () => {
     }).toJSON();
 
     expect(embed.description).toBe('**Teste de Força**\n**Fórmula** 1d20 + 2');
+  });
+});
+
+describe('rollCard de V5', () => {
+  const pool = {
+    actorName: 'Lúcia',
+    mode: 'publicroll' as const,
+    label: 'Carisma + Persuasão, dificuldade 3',
+    result: {
+      formula: '4 comuns + 2 de Fome',
+      total: 5,
+      dice: [],
+      v5: {
+        basic: [10, 10, 3, 6],
+        hunger: [1, 4],
+        difficulty: 3,
+        kind: 'pool' as const,
+        rerollable: true,
+        note: 'Blood Surge +2 dados: Fome 2 → 3',
+      },
+    },
+  };
+
+  it('destaca os sucessos, desenha os dados e oferece rerrolar com Força de Vontade', () => {
+    const card = rollCard(pool, { tableId: 7, actorId: 'lucia' });
+    const embed = card.embeds[0]?.toJSON();
+    const menu = card.components?.[0]?.toJSON().components[0] as {
+      custom_id: string;
+      max_values: number;
+      options: { label: string; value: string; description: string }[];
+    };
+
+    expect(embed?.author?.name).toBe('Lúcia');
+    expect(embed?.title).toBe('Carisma + Persuasão, dificuldade 3');
+    expect(embed?.description).toBe(
+      '# 5 sucessos\n**Dificuldade 3: sucesso por 2 · crítico**\n*Blood Surge +2 dados: Fome 2 → 3*',
+    );
+    expect(embed?.image?.url).toBe('attachment://dados.png');
+    expect(card.files).toHaveLength(1);
+    expect(menu.custom_id).toBe('roll/wp/7/lucia/publicroll/3/0036/14');
+    expect(menu.max_values).toBe(3);
+    expect(menu.options[2]).toEqual({ label: 'Dado 3: 3', value: '2', description: 'falha' });
+    expect(decodeDice('0036')).toEqual([10, 10, 3, 6]);
+    expect(decodeDice(encodeDice([]))).toEqual([]);
+  });
+
+  it('não oferece rerrolar depois da rerrolagem, nem no Teste de sangue', () => {
+    const rerolled = rollCard(
+      { ...pool, result: { ...pool.result, v5: { ...pool.result.v5, rerolled: [2] } } },
+      { tableId: 7, actorId: 'lucia' },
+    );
+    expect(rerolled.components).toBeUndefined();
+    expect(rerolled.embeds[0]?.toJSON().footer?.text).toBe(
+      'Pública · rerrolada com Força de Vontade',
+    );
+
+    const rouse = rollCard(
+      {
+        ...pool,
+        label: 'Teste de sangue',
+        result: {
+          ...pool.result,
+          summary: 'Fome 2 → 3',
+          v5: { basic: [], hunger: [3], difficulty: 0, kind: 'rouse', rerollable: false },
+        },
+      },
+      { tableId: 7, actorId: 'lucia' },
+    );
+    expect(rouse.embeds[0]?.toJSON().description).toBe('# Fome 2 → 3');
+    expect(rouse.components).toBeUndefined();
   });
 });

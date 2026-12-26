@@ -77,7 +77,7 @@ describe('RollPublisher', () => {
     const published = await publish('selfroll');
 
     expect(sent).toEqual([]);
-    expect(published.privateResult?.toJSON().title).toBe('Helena: 17');
+    expect(published.privateResult?.embeds[0]?.toJSON().title).toBe('Helena: 17');
   });
 
   it('manda a própria do mestre com um NPC para #mestre', async () => {

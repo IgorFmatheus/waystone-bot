@@ -3,7 +3,7 @@ import { UserError } from '../../common/errors.js';
 import type { RollMode, RollResult } from '../../foundry/foundry-client.js';
 import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
 import type { RecentRoll, TableRow } from '../../persistence/schema.js';
-import type { RollOption } from '../../systems/core/system-adapter.js';
+import type { RollOption, WillpowerReroll } from '../../systems/core/system-adapter.js';
 import { CharacterService } from '../characters/character.service.js';
 import { WorldQueue } from '../world-queue.js';
 
@@ -69,6 +69,35 @@ export class RollService {
         label,
       );
       return { actorName: actor.name, mode, result, ...(label ? { label } : {}) };
+    } finally {
+      this.inFlight.delete(key);
+    }
+  }
+
+  /**
+   * Rerrola até 3 dados comuns de uma rolagem de parada com Força de Vontade, pelo sistema
+   * do mundo. Só quem pode rolar pelo personagem, e só com o mundo aberto.
+   */
+  async reroll(
+    table: TableRow,
+    actorId: string,
+    roller: Roller,
+    req: WillpowerReroll,
+  ): Promise<RollOutcome> {
+    const key = `${table.id}:${actorId}:${roller.userId}`;
+    if (this.inFlight.has(key)) throw new UserError('Aguarde a rolagem anterior terminar.');
+    this.inFlight.add(key);
+    try {
+      const actor = await this.characters.assertCanView(table, actorId, roller.userId, roller.isGm);
+      const adapter = this.characters.adapter(table);
+      if (!adapter.willpowerReroll) {
+        throw new UserError('O sistema deste mundo não rerrola com Força de Vontade.');
+      }
+      const reroll = adapter.willpowerReroll.bind(adapter);
+      const result = await this.queue.run(table.instanceId, () => reroll(actorId, req));
+      const thread = this.threads.findByActor(table.id, actorId);
+      if (thread) this.threads.update(thread.id, { lastTotal: Math.round(result.total) });
+      return { actorName: actor.name, mode: req.mode, result, label: req.title };
     } finally {
       this.inFlight.delete(key);
     }

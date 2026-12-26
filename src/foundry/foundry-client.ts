@@ -91,6 +91,26 @@ export interface RollResult {
   summary?: string;
   /** Mensagem criada no chat do Foundry, para não duplicar no Discord. */
   chatMessageId?: string;
+  /** Dados de uma rolagem de World of Darkness, que o Discord desenha um a um. */
+  v5?: V5Dice;
+}
+
+/** Valores dos dados de uma rolagem de V5, para desenhar e rerrolar. */
+export interface V5Dice {
+  basic: number[];
+  hunger: number[];
+  difficulty: number;
+  /**
+   * `pool` conta sucessos; `rouse` e `remorse` só dizem se a Fome subiu ou se houve remorso,
+   * e o resumo é o resultado.
+   */
+  kind: 'pool' | 'rouse' | 'remorse';
+  /** Dados comuns que podem ser rerrolados com Força de Vontade. */
+  rerollable: boolean;
+  /** Índices dos dados comuns já rerrolados. */
+  rerolled?: number[];
+  /** O que veio antes da parada, como o Teste de sangue de um poder ou do Blood Surge. */
+  note?: string;
 }
 
 /** Alterações no formato de `Actor#update`, com caminhos como `system.attributes.hp.value`. */

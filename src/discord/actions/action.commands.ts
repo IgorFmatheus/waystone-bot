@@ -29,7 +29,7 @@ import type { TableRow } from '../../persistence/schema.js';
 import { CharacterContext, notInGuild } from '../characters/character-context.js';
 import { PANEL_IDS } from '../characters/panel.render.js';
 import { replyWithError } from '../interaction-errors.js';
-import { RollPublisher } from '../rolls/roll-publisher.service.js';
+import { RollPublisher, showPrivate } from '../rolls/roll-publisher.service.js';
 import { ACTION_ID, actionsScreen } from './action.render.js';
 
 /** Sugestões de `/action`: as ações do personagem do canal. */
@@ -162,14 +162,7 @@ export class ActionCommands {
     const mode = this.threads.findByActor(table.id, actorId)?.lastMode ?? 'publicroll';
     const outcome = await this.rolls.roll(table, actorId, who, { rollId: result.rollId }, mode);
     const published = await this.publisher.publish(interaction.guild, table, actorId, who, outcome);
-    await interaction.editReply(
-      actionsScreen(
-        actor.name,
-        target,
-        list,
-        published.summary,
-        published.privateResult ? [published.privateResult] : [],
-      ),
-    );
+    await interaction.editReply(actionsScreen(actor.name, target, list, published.summary));
+    await showPrivate(interaction, published);
   }
 }
