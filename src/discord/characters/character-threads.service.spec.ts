@@ -6,6 +6,7 @@ import type { FoundryConnections } from '../../foundry/foundry-connections.js';
 import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
 import { LinksRepository } from '../../persistence/links.repository.js';
 import type { LinkRow, TableRow } from '../../persistence/schema.js';
+import { SheetCacheRepository } from '../../persistence/sheet-cache.repository.js';
 import { TablesRepository } from '../../persistence/tables.repository.js';
 import { inMemoryDatabase, tableRow } from '../../persistence/testing.js';
 import { SystemRegistry } from '../../systems/core/system-registry.js';
@@ -103,7 +104,13 @@ describe('CharacterThreadsService', () => {
     table = new TablesRepository(database).insert(
       tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }),
     );
-    const characters = new CharacterService(connections, new SystemRegistry(), rows, links);
+    const characters = new CharacterService(
+      connections,
+      new SystemRegistry(),
+      rows,
+      links,
+      new SheetCacheRepository(database),
+    );
     service = new CharacterThreadsService(characters);
   });
 

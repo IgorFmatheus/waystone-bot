@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ChannelType, ThreadAutoArchiveDuration, type Guild, type ThreadChannel } from 'discord.js';
-import { CharacterService } from '../../application/characters/character.service.js';
+import {
+  CharacterService,
+  type CharacterRef,
+} from '../../application/characters/character.service.js';
 import { UserError } from '../../common/errors.js';
-import type { ActorData } from '../../foundry/foundry-client.js';
 import type { CharacterThreadRow, LinkRow, TableRow } from '../../persistence/schema.js';
 import { panelMessage } from './panel.render.js';
 
@@ -35,7 +37,7 @@ export class CharacterThreadsService {
    * Cria o tópico do personagem se ainda não existe (ou foi apagado), põe nele todos os donos
    * vinculados e garante o painel fixado.
    */
-  async ensureThread(guild: Guild, table: TableRow, actor: ActorData): Promise<ThreadChannel> {
+  async ensureThread(guild: Guild, table: TableRow, actor: CharacterRef): Promise<ThreadChannel> {
     let row = this.characters.thread(table, actor.id);
     let thread = row ? await this.fetchThread(guild, row.threadId) : null;
     if (!row || !thread) {

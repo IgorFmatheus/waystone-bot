@@ -57,6 +57,7 @@ export class CharacterCommands {
         actorId,
         interaction.user.id,
         this.context.who(interaction, table).isGm,
+        { offline: true },
       );
       const thread = await this.threads.ensureThread(interaction.guild, table, actor);
       await interaction.editReply(`Painel de ${actor.name} em ${thread.toString()}.`);
@@ -113,6 +114,7 @@ export class CharacterCommands {
         actorId,
         interaction.user.id,
         this.context.who(interaction, table).isGm,
+        { offline: true },
       );
       const sheet = await this.characters.sheet(table, actorId);
       await interaction.update(sheetMessage(sheet, table.id, Number(tab)));
@@ -148,6 +150,7 @@ export class CharacterCommands {
       actorId,
       interaction.user.id,
       this.context.who(interaction, table).isGm,
+      { offline: true },
     );
     const sheet = await this.characters.sheet(table, actorId);
     await interaction.editReply(sheetMessage(sheet, table.id, tab));

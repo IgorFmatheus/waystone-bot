@@ -4,6 +4,7 @@ import type { FoundryConnections } from '../foundry/foundry-connections.js';
 import { AuditRepository } from '../persistence/audit.repository.js';
 import { CharacterThreadsRepository } from '../persistence/character-threads.repository.js';
 import { LinksRepository } from '../persistence/links.repository.js';
+import { SheetCacheRepository } from '../persistence/sheet-cache.repository.js';
 import { TablesRepository } from '../persistence/tables.repository.js';
 import { inMemoryDatabase, tableRow } from '../persistence/testing.js';
 import { SystemRegistry } from '../systems/core/system-registry.js';
@@ -32,6 +33,12 @@ export function tableWithAna(rng?: (faces: number) => number) {
     initiatedBy: 'gm',
     status: 'active',
   });
-  const characters = new CharacterService(connections, new SystemRegistry(), threads, links);
+  const characters = new CharacterService(
+    connections,
+    new SystemRegistry(),
+    threads,
+    links,
+    new SheetCacheRepository(database),
+  );
   return { world, client, table, links, threads, audit, characters };
 }

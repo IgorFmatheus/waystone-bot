@@ -87,8 +87,27 @@ describe('panelMessage', () => {
     });
   });
 
-  it('avisa quando o mundo está offline', () => {
-    expect(json(panelMessage(panel({ online: false }))).embed.description).toMatch(/offline/);
+  it('com o mundo fechado, mostra a idade da cópia e desliga rolar e recursos', () => {
+    const savedAt = new Date('2026-12-25T20:00:00Z');
+    const { embed, components } = json(
+      panelMessage(
+        panel({
+          online: false,
+          sheet: { ...SHEET, savedAt },
+          lastRoll: { formula: '1d20', total: 4 },
+        }),
+      ),
+    );
+    const disabled = components
+      .filter((c) => 'disabled' in c && c.disabled)
+      .map((c) => ('custom_id' in c ? c.custom_id : ''));
+
+    expect(embed.description).toContain('Mundo offline: dados da ficha salva <t:1798228800:R>');
+    expect(disabled).toEqual([
+      'panel/roll/3/helena',
+      'panel/repeat/3/helena',
+      'panel/resources/3/helena',
+    ]);
   });
 });
 
@@ -104,6 +123,14 @@ describe('sheetMessage', () => {
     expect(select.custom_id).toBe('sheet/section/3/helena');
     expect(select.options.map((o) => o.label)).toEqual(['Recursos', 'Weapon', 'Consumable']);
     expect(select.options.find((o) => o.default)?.label).toBe('Consumable');
+  });
+
+  it('avisa na ficha quando ela é a cópia salva', () => {
+    const savedAt = new Date('2026-12-25T20:00:00Z');
+
+    expect(json(sheetMessage({ ...SHEET, savedAt }, 3, 0)).embed.description).toMatch(
+      /^Mundo offline: dados da ficha salva <t:1798228800:R>\n\n\*\*HP\*\*/,
+    );
   });
 
   it('cai na aba de recursos com um índice inválido', () => {

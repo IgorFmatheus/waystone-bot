@@ -5,6 +5,7 @@ import type { FoundryConnections } from '../../foundry/foundry-connections.js';
 import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
 import { LinksRepository } from '../../persistence/links.repository.js';
 import type { TableRow } from '../../persistence/schema.js';
+import { SheetCacheRepository } from '../../persistence/sheet-cache.repository.js';
 import { TablesRepository } from '../../persistence/tables.repository.js';
 import { inMemoryDatabase, tableRow } from '../../persistence/testing.js';
 import { SystemRegistry } from '../../systems/core/system-registry.js';
@@ -16,6 +17,7 @@ describe('CharacterService', () => {
   let threads: CharacterThreadsRepository;
   let service: CharacterService;
   let table: TableRow;
+  let client: FakeFoundryClient;
 
   const activeLink = (discordUserId: string, foundryUserId: string) =>
     links.insert({
@@ -29,7 +31,7 @@ describe('CharacterService', () => {
 
   beforeEach(() => {
     world = sampleWorld();
-    const client = new FakeFoundryClient(world);
+    client = new FakeFoundryClient(world);
     const connections = { client: () => client } as unknown as FoundryConnections;
     const database = inMemoryDatabase();
     links = new LinksRepository(database);
@@ -37,7 +39,13 @@ describe('CharacterService', () => {
     table = new TablesRepository(database).insert(
       tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }),
     );
-    service = new CharacterService(connections, new SystemRegistry(), threads, links);
+    service = new CharacterService(
+      connections,
+      new SystemRegistry(),
+      threads,
+      links,
+      new SheetCacheRepository(database),
+    );
   });
 
   it('acha o personagem selecionado no usuário do Foundry', async () => {
@@ -103,10 +111,47 @@ describe('CharacterService', () => {
     expect(panel.capabilities).toContain('formulaRoll');
   });
 
-  it('mostra offline quando a instância está com outro mundo aberto', async () => {
-    const other = { ...table, worldId: 'outro-mundo' };
+  describe('com o mundo fechado', () => {
+    it('mostra a última ficha lida, com a hora em que foi salva', async () => {
+      activeLink('ana', 'user-ana');
+      const live = await service.sheet(table, 'helena');
+      expect(live.savedAt).toBeUndefined();
 
-    await expect(service.panel(other, 'helena')).resolves.toMatchObject({ online: false });
+      client.setOnline(false);
+      const panel = await service.panel(table, 'helena');
+
+      expect(panel.online).toBe(false);
+      expect(panel.sheet.savedAt).toBeInstanceOf(Date);
+      expect(panel.sheet.resources).toEqual(live.resources);
+    });
+
+    it('confere o dono pela cópia só nas ações de leitura', async () => {
+      activeLink('ana', 'user-ana');
+      await service.assertCanView(table, 'helena', 'ana', false);
+      client.setOnline(false);
+
+      await expect(
+        service.assertCanView(table, 'helena', 'ana', false, { offline: true }),
+      ).resolves.toMatchObject({ name: 'Helena' });
+      await expect(
+        service.assertCanView(table, 'helena', 'bruno', false, { offline: true }),
+      ).rejects.toThrow(/não é seu/);
+      await expect(service.assertCanView(table, 'helena', 'ana', false)).rejects.toThrow(
+        /fechado no Foundry/,
+      );
+    });
+
+    it('explica quando ainda não há cópia', async () => {
+      client.setOnline(false);
+
+      await expect(service.panel(table, 'helena')).rejects.toThrow(/ainda não tem uma cópia/);
+    });
+
+    it('trata outro mundo aberto na instância como mundo fechado', async () => {
+      const other = { ...table, worldId: 'outro-mundo' };
+
+      await expect(service.sheet(other, 'helena')).rejects.toThrow(/ainda não tem uma cópia/);
+    });
   });
 
   it('reaproveita o registro do tópico quando ele é recriado', () => {
