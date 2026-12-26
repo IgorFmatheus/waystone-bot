@@ -97,7 +97,10 @@ describe('CharacterThreadsService', () => {
 
   beforeEach(() => {
     client = new FakeFoundryClient();
-    const connections = { client: () => client } as unknown as FoundryConnections;
+    const connections = {
+      client: () => client,
+      instance: () => ({ url: 'https://foundry.example' }),
+    } as unknown as FoundryConnections;
     const database = inMemoryDatabase();
     links = new LinksRepository(database);
     rows = new CharacterThreadsRepository(database);

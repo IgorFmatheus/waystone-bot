@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeFoundryClient } from '../../foundry/fake/fake-foundry-client.js';
 import { vampireWorld } from '../../foundry/fake/sample-world.js';
 import type { ChatMessageData } from '../../foundry/foundry-client.js';
@@ -20,17 +20,26 @@ const system = async (foundry: FakeFoundryClient, id = 'lucia') =>
   (await foundry.getActor(id)).system;
 
 describe('VampireAdapter', () => {
-  it('mostra Fome, trilhas de dano, Humanidade e a ficha em português', async () => {
+  it('mostra Fome, Humanidade, Vitalidade e Força de Vontade, como na Opção 1', async () => {
     const sheet = await setup().adapter.getSheet('lucia');
 
     expect(sheet.resources).toEqual([
-      { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2 } },
+      { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2, tone: 'blood' } },
+      {
+        key: 'humanity',
+        label: 'Humanidade',
+        value: 7,
+        max: 10,
+        showMax: false,
+        detail: '1 Mancha',
+        track: { lead: 7, half: 1 },
+      },
       {
         key: 'health',
         label: 'Vitalidade',
         value: 4,
         max: 5,
-        detail: '1 superficial, 0 agravado',
+        detail: '1 superficial',
         track: { half: 1, tail: 0 },
       },
       {
@@ -38,22 +47,14 @@ describe('VampireAdapter', () => {
         label: 'Força de Vontade',
         value: 6,
         max: 6,
-        detail: '0 superficial, 0 agravado',
         track: { half: 0, tail: 0 },
-      },
-      {
-        key: 'humanity',
-        label: 'Humanidade',
-        value: 7,
-        max: 10,
-        detail: '1 Mancha',
-        track: { lead: 7, half: 1 },
       },
     ]);
     expect(sheet.sections.map((s) => s.label)).toEqual([
       'Atributos',
       'Habilidades',
       'Disciplinas',
+      'Clã e predador',
       'Gear',
     ]);
     expect(sheet.sections[0]?.rows[0]).toEqual({ label: 'Força', value: '●●○○○' });
@@ -64,37 +65,175 @@ describe('VampireAdapter', () => {
     });
   });
 
-  it('resume a ficha como a da V5: clã, geração e colunas', async () => {
+  it('resume a ficha como a Opção 1: clã, geração e colunas com pontos', async () => {
     const sheet = await setup().adapter.getSheet('lucia');
 
-    expect(sheet.subtitle).toBe('Vampiro · Toreador · 12ª geração · Predador: Sereia · Galerista');
-    expect(sheet.overview?.map((b) => [b.label, b.text.split('\n')])).toEqual([
-      ['Atributos físicos', ['Força ●●○○○', 'Destreza ●●●○○', 'Vigor ●●○○○']],
-      ['Atributos sociais', ['Carisma ●●●●○', 'Manipulação ●●●○○', 'Autocontrole ●●●○○']],
-      ['Atributos mentais', ['Inteligência ●●○○○', 'Raciocínio ●●●○○', 'Determinação ●●○○○']],
-      ['Habilidades físicas', ['Atletismo ●○○○○', 'Briga ●○○○○']],
-      ['Habilidades sociais', ['Etiqueta ●●○○○', 'Intuição ●●○○○', 'Persuasão ●●●○○']],
-      ['Habilidades mentais', ['—']],
+    expect(sheet.subtitle).toBe('Vampiro · Toreador · 12ª geração');
+    expect(sheet.facts).toEqual(['Potência do Sangue 1']);
+    expect(sheet.color).toBe(0x8b1e2d);
+    expect(sheet.overview?.map((b) => [b.label, b.text.split('\n'), b.inline ?? false])).toEqual([
+      ['ATRIBUTOS', ['**Físicos**', 'Força ●●○○○', 'Destreza ●●●○○', 'Vigor ●●○○○'], true],
+      ['', ['**Sociais**', 'Carisma ●●●●○', 'Manipulação ●●●○○', 'Autocontrole ●●●○○'], true],
+      ['', ['**Mentais**', 'Inteligência ●●○○○', 'Raciocínio ●●●○○', 'Determinação ●●○○○'], true],
+      ['HABILIDADES', ['**Físicas**', 'Atletismo ●○○○○', 'Briga ●○○○○'], true],
+      ['', ['**Sociais**', 'Etiqueta ●●○○○', 'Intuição ●●○○○', 'Persuasão ●●●○○'], true],
+      ['', ['**Mentais**', 'Nenhuma com pontos'], true],
       [
-        'Disciplinas',
-        ['Auspícios ●●○○○', 'Presença ●●●○○ · Fascínio, Olhar Aterrorizante', 'Rapidez ●○○○○'],
+        'DISCIPLINAS',
+        ['Presença ●●●○○ · Fascínio, Olhar Aterrorizante', 'Auspícios ●●○○○', 'Rapidez ●○○○○'],
+        false,
       ],
     ]);
-    expect(sheet.overview?.filter((b) => b.inline)).toHaveLength(6);
     expect(
       setup()
         .adapter.sheetTabs()
         .map((t) => t.id),
-    ).toEqual(['stats', 'disciplines', 'blood', 'features', 'equipment']);
+    ).toEqual(['session', 'stats', 'disciplines', 'blood', 'features', 'equipment', 'advancement']);
+  });
+
+  it('rola as rolagens salvas na ficha, na ordem dela', async () => {
+    const { adapter, foundry } = setup();
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+
+    expect((await adapter.listRolls('lucia')).slice(0, 2)).toEqual([
+      { id: 'saved.lucia-seduzir', label: 'Seduzir na galeria' },
+      { id: 'saved.lucia-ouvir', label: 'Ouvir a conversa' },
+    ]);
+    // Carisma 4 + Persuasão 3 + 1, com 2 dados de Fome
+    const result = await adapter.roll('lucia', {
+      rollId: 'saved.lucia-seduzir',
+      mode: 'publicroll',
+    });
+    expect(result.formula).toBe('6 comuns + 2 de Fome');
+    expect(systemRoll).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Seduzir na galeria', basicDice: 6, hungerDice: 2 }),
+    );
+  });
+
+  it('rola a caçada do tipo de predador, com a parada dele', async () => {
+    const { adapter, foundry } = setup();
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+
+    expect(await adapter.listRolls('lucia')).toContainEqual({
+      id: 'predator.lucia-predador',
+      label: 'Caçada: Sereia',
+    });
+    // Carisma 4 + Persuasão 3, com 2 dados de Fome
+    await adapter.roll('lucia', { rollId: 'predator.lucia-predador', mode: 'publicroll' });
+    expect(systemRoll).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Caçada: Sereia', basicDice: 5, hungerDice: 2 }),
+    );
+  });
+
+  it('mostra clã e predador com descrição, e o poder com o nível dele', async () => {
+    const { adapter } = setup();
+    const sheet = await adapter.getSheet('lucia');
+
+    expect(sheet.sections.find((s) => s.label === 'Clã e predador')?.rows).toEqual([
+      { label: 'Clã: Toreador', value: '', description: 'Artistas e estetas, presos à beleza.' },
+      {
+        label: 'Predador: Sereia',
+        value: 'caçada: Carisma + Persuasão',
+        rollId: 'predator.lucia-predador',
+        description: 'Caça seduzindo as vítimas.',
+      },
+    ]);
+    expect(sheet.sections.find((s) => s.label === 'Disciplinas')?.rows).toContainEqual({
+      label: '↳ Fascínio',
+      value: 'nível 1',
+      rollId: 'power.lucia-fascinio',
+      description: 'Os mortais ao redor sentem **atração** pelo vampiro.\nDura uma cena.',
+    });
+    expect(await adapter.listRolls('lucia')).toContainEqual({
+      id: 'power.lucia-olhar',
+      label: 'Olhar Aterrorizante (Presença, nível 2)',
+    });
+  });
+
+  it('usa o Blood Surge: Teste de sangue antes e dados pela Potência do Sangue', async () => {
+    // o Teste de sangue falha (3) e a Fome sobe para 3; Potência 1 soma 2 dados
+    const { adapter, foundry } = setup([3, 6]);
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+    expect((await adapter.dicePool('lucia')).surge).toBe(2);
+
+    const result = await adapter.roll('lucia', {
+      rollId: encodePool({
+        first: 'a_strength',
+        second: 's_brawl',
+        difficulty: 0,
+        modifier: 0,
+        surge: true,
+      }),
+      mode: 'publicroll',
+    });
+
+    expect(systemRoll).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ title: 'Teste de sangue: Blood Surge', hungerDice: 1 }),
+    );
+    // Força 2 + Briga 1 + 2 do Blood Surge = 5 dados, 3 deles de Fome
+    expect(systemRoll).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ basicDice: 2, hungerDice: 3 }),
+    );
+    expect(result.v5).toMatchObject({
+      kind: 'pool',
+      rerollable: true,
+      note: 'Blood Surge +2 dados: Fome 2 → 3',
+    });
+    expect(
+      await adapter.describeRoll(
+        'lucia',
+        encodePool({ first: 'a_strength', difficulty: 0, modifier: 0, surge: true }),
+      ),
+    ).toBe('Força, Blood Surge');
+  });
+
+  it('rerrola até 3 dados comuns com Força de Vontade, marcando 1 dano superficial', async () => {
+    const { adapter, foundry } = setup([9]);
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+
+    const result = await adapter.willpowerReroll('lucia', {
+      title: 'Força + Briga',
+      dice: { basic: [2, 7, 3], hunger: [1], difficulty: 2, kind: 'pool', rerollable: true },
+      indices: [0, 2, 2, 9],
+      mode: 'gmroll',
+    });
+
+    expect(systemRoll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Força + Briga: rerrolagem com Força de Vontade',
+        basicDice: 2,
+        hungerDice: 0,
+      }),
+    );
+    expect(result.v5).toMatchObject({ basic: [9, 7, 9], hunger: [1], rerolled: [0, 2] });
+    expect(result.total).toBe(3);
+    expect((await system(foundry)).willpower).toMatchObject({ superficial: 1 });
+    await expect(
+      adapter.willpowerReroll('lucia', {
+        title: 'x',
+        dice: {
+          basic: [2],
+          hunger: [],
+          difficulty: 0,
+          kind: 'pool',
+          rerollable: true,
+          rerolled: [0],
+        },
+        indices: [0],
+        mode: 'gmroll',
+      }),
+    ).rejects.toThrow(/não pode ser rerrolada/);
   });
 
   it('carniçais não têm Fome nem Teste de sangue', async () => {
     const { adapter } = setup();
 
     expect((await adapter.getSheet('marcos')).resources.map((r) => r.key)).toEqual([
+      'humanity',
       'health',
       'willpower',
-      'humanity',
     ]);
     expect((await adapter.listRolls('marcos')).map((r) => r.id)).toEqual(['remorse']);
     await expect(adapter.roll('marcos', { rollId: 'rouse', mode: 'publicroll' })).rejects.toThrow(

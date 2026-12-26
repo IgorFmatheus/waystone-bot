@@ -12,6 +12,7 @@ import {
   type FoundryUser,
   type RollCommand,
   type RollResult,
+  type SheetCapture,
   type SystemRollCommand,
   type WorldStatus,
 } from '../foundry-client.js';
@@ -215,15 +216,20 @@ export class PlaywrightFoundryClient implements FoundryClient {
     if ('notFound' in result) throw new ActorNotFoundError(actorId);
   }
 
-  async sheetImage(actorId: string, tab?: string): Promise<Buffer> {
+  async sheetImage(actorId: string, tab?: string): Promise<SheetCapture> {
     return this.call(async (page) => {
       this.capturing += 1;
       try {
         const opened = await page.evaluate(openSheetInPage, { actorId, ...(tab ? { tab } : {}) });
         if ('notFound' in opened) throw new ActorNotFoundError(actorId);
-        return await page
+        const png = await page
           .locator(`[id="${opened.elementId}"]`)
           .screenshot({ type: 'png', animations: 'disabled' });
+        return {
+          png,
+          tabs: opened.tabs,
+          ...(opened.active ? { active: opened.active } : {}),
+        };
       } finally {
         this.capturing -= 1;
         await page.evaluate(closeSheetInPage, actorId).catch(() => undefined);

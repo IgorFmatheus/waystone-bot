@@ -1,6 +1,7 @@
 import type { DiceRoll } from '../../dice/formula.js';
 import {
   applyDamage,
+  BLOOD_SURGE,
   bloodPotencyIndex,
   healDamage,
   MEND_AMOUNT,
@@ -20,6 +21,7 @@ import type {
 } from '../../foundry/foundry-client.js';
 import { decodePool, type PoolChoice } from '../core/dice-pool.js';
 import { UnsupportedError } from '../core/errors.js';
+import { itemDescription } from '../../common/html.js';
 import { GenericAdapter, itemSections } from '../core/generic-adapter.js';
 import type {
   Capability,
@@ -34,6 +36,7 @@ import type {
   SheetTab,
   SheetView,
   SystemAction,
+  WillpowerReroll,
 } from '../core/system-adapter.js';
 import {
   ACTOR_TYPES,
@@ -54,17 +57,22 @@ const GROUPS = {
 
 type Group = keyof typeof GROUPS;
 
+/** Vermelho-sangue da Opção 1, a cor de destaque do painel. */
+const ACCENT = 0x8b1e2d;
+
 const TRACKS = { health: 'Vitalidade', willpower: 'Força de Vontade' } as const;
 
-/** Itens que já aparecem na linha sob o nome ou nas Disciplinas, e não na lista de itens. */
-const HEADER_ITEMS = new Set(['power', 'clan', 'predatorType']);
+/** Itens que o painel mostra à parte (clã, poderes, rolagens salvas), e não na lista de itens. */
+const HEADER_ITEMS = new Set(['power', 'clan', 'predatorType', 'customRoll']);
 
 const SHEET_TABS: SheetTab[] = [
+  { id: 'session', label: 'Em sessão' },
   { id: 'stats', label: 'Atributos' },
   { id: 'disciplines', label: 'Disciplinas' },
   { id: 'blood', label: 'Sangue' },
   { id: 'features', label: 'Vantagens' },
   { id: 'equipment', label: 'Equipamento' },
+  { id: 'advancement', label: 'Evolução' },
 ];
 
 /**
@@ -93,12 +101,15 @@ export class VampireAdapter extends GenericAdapter {
       name: actor.name,
       ...(actor.img ? { img: actor.img } : {}),
       ...(tagline ? { subtitle: tagline } : {}),
+      facts: [`Potência do Sangue ${String(num(actor.system, 'blood.potency'))}`],
+      color: ACCENT,
       resources: this.trackResources(actor),
       overview: overview(actor),
       sections: [
         traitSection('Atributos', actor, 'a', true),
         traitSection('Habilidades', actor, 's', false),
         disciplineSection(actor),
+        originSection(actor),
         ...itemSections({ items: actor.items.filter((i) => !HEADER_ITEMS.has(i.type)) }),
       ].filter((s) => s.rows.length > 0),
     };
@@ -107,7 +118,9 @@ export class VampireAdapter extends GenericAdapter {
   override async dicePool(actorId: string): Promise<DicePoolOptions> {
     const actor = await this.foundry.getActor(actorId);
     const rated = (group: Group) => traits(actor, group).filter((t) => t.value > 0);
+    const potency = bloodPotencyIndex(num(actor.system, 'blood.potency'));
     return {
+      ...(hasHunger(actor) ? { surge: BLOOD_SURGE[potency] } : {}),
       first: traits(actor, 'a'),
       second: [
         ...rated('s').sort((a, b) => b.value - a.value),
@@ -119,7 +132,12 @@ export class VampireAdapter extends GenericAdapter {
 
   override async listRolls(actorId: string): Promise<RollOption[]> {
     const actor = await this.foundry.getActor(actorId);
-    const rolls: RollOption[] = [];
+    const rolls: RollOption[] = savedRolls(actor).map((roll) => ({
+      id: `saved.${roll.id}`,
+      label: roll.name,
+    }));
+    const predator = huntingRoll(actor);
+    if (predator) rolls.push(predator);
     if (hasHunger(actor)) {
       rolls.push({ id: 'rouse', label: 'Teste de sangue' });
       rolls.push({ id: 'mend', label: 'Curar com sangue' });
@@ -151,6 +169,21 @@ export class VampireAdapter extends GenericAdapter {
     if (req.rollId === 'rouse') return this.rouse(actor, 1, false, 'Teste de sangue', req.mode);
     if (req.rollId === 'mend') return this.mend(actor, req.mode);
     if (req.rollId === 'remorse') return this.remorse(actor, req.mode);
+    if (req.rollId.startsWith('saved.')) {
+      const saved = savedRolls(actor).find((r) => `saved.${r.id}` === req.rollId);
+      if (saved) return this.rollItemPool(actor, saved, saved.name, req.mode);
+    }
+    if (req.rollId.startsWith('predator.')) {
+      const predator = predatorOf(actor);
+      if (predator && `predator.${predator.id}` === req.rollId) {
+        if (poolPaths(predator).length === 0) {
+          throw new UnsupportedError(
+            `O predador ${predator.name} não tem parada de caçada na ficha.`,
+          );
+        }
+        return this.rollItemPool(actor, predator, `Caçada: ${predator.name}`, req.mode);
+      }
+    }
     if (req.rollId.startsWith('power.')) {
       const power = powers(actor).find((p) => `power.${p.id}` === req.rollId);
       if (power) return this.usePower(actor, power, req.mode);
@@ -220,6 +253,7 @@ export class VampireAdapter extends GenericAdapter {
         ...view,
         text: undefined,
         summary: failures > 0 ? `Fome +${String(failures)}` : 'Fome não subiu',
+        v5: { basic, hunger, difficulty: 0, kind: 'rouse', rerollable: false },
       };
     }
     // o conteúdo é o cartão do sistema, que repete o que o resumo já diz
@@ -227,9 +261,11 @@ export class VampireAdapter extends GenericAdapter {
       ...view,
       text: undefined,
       summary: outcomeText(v5Outcome(basic, hunger, v5.difficulty ?? 0)),
+      v5: { basic, hunger, difficulty: v5.difficulty ?? 0, kind: 'pool', rerollable: false },
     };
   }
 
+  /** Na ordem da Opção 1, em duas colunas: Fome e Humanidade, Vitalidade e Força de Vontade. */
   private trackResources(actor: ActorData): SheetResource[] {
     const system = actor.system;
     const resources: SheetResource[] = [];
@@ -239,18 +275,7 @@ export class VampireAdapter extends GenericAdapter {
         label: 'Fome',
         value: num(system, 'hunger.value'),
         max: num(system, 'hunger.max', 5),
-        track: { lead: num(system, 'hunger.value') },
-      });
-    }
-    for (const key of ['health', 'willpower'] as const) {
-      const track = readTrack(system, key);
-      resources.push({
-        key,
-        label: TRACKS[key],
-        value: remaining(track),
-        max: track.max,
-        detail: `${String(track.superficial)} superficial, ${String(track.aggravated)} agravado`,
-        track: { half: track.superficial, tail: track.aggravated },
+        track: { lead: num(system, 'hunger.value'), tone: 'blood' },
       });
     }
     const stains = num(system, 'humanity.stains');
@@ -259,20 +284,46 @@ export class VampireAdapter extends GenericAdapter {
       label: 'Humanidade',
       value: num(system, 'humanity.value'),
       max: 10,
+      showMax: false,
       track: { lead: num(system, 'humanity.value'), half: stains },
       ...(stains > 0 ? { detail: `${String(stains)} ${stains === 1 ? 'Mancha' : 'Manchas'}` } : {}),
     });
+    for (const key of ['health', 'willpower'] as const) {
+      const track = readTrack(system, key);
+      resources.push({
+        key,
+        label: TRACKS[key],
+        value: remaining(track),
+        max: track.max,
+        ...damageDetail(track),
+        track: { half: track.superficial, tail: track.aggravated },
+      });
+    }
     return resources;
   }
 
+  /**
+   * Parada de atributo + habilidade. Com Blood Surge, o Teste de sangue vem antes, e a parada
+   * ganha os dados da Potência do Sangue com a Fome que ele deixar.
+   */
   private async rollPool(actor: ActorData, pool: PoolChoice, mode: RollMode): Promise<RollResult> {
     const first = traitValue(actor, pool.first);
     const second = pool.second ? traitValue(actor, pool.second) : 0;
     if (first === undefined || second === undefined) {
       throw new UnsupportedError('Esta característica não existe na ficha.');
     }
-    const size = first + second + pool.modifier;
-    const dice = splitPool(size, hasHunger(actor) ? num(actor.system, 'hunger.value') : 0);
+    let fresh = actor;
+    let surge = 0;
+    let note: string | undefined;
+    if (pool.surge) {
+      if (!hasHunger(actor)) throw new UnsupportedError('Só vampiros usam o Blood Surge.');
+      const rouse = await this.rouse(actor, 1, false, 'Teste de sangue: Blood Surge', mode);
+      surge = BLOOD_SURGE[bloodPotencyIndex(num(actor.system, 'blood.potency'))] ?? 1;
+      note = `Blood Surge +${String(surge)} dados: ${rouse.summary ?? ''}`;
+      fresh = await this.foundry.getActor(actor.id);
+    }
+    const size = first + second + pool.modifier + surge;
+    const dice = splitPool(size, hasHunger(fresh) ? num(fresh.system, 'hunger.value') : 0);
     const result = await this.foundry.systemRoll({
       system: 'wod5e',
       actorId: actor.id,
@@ -282,7 +333,76 @@ export class VampireAdapter extends GenericAdapter {
       hungerDice: dice.hunger,
       difficulty: pool.difficulty,
     });
-    return decorate(result, pool.difficulty);
+    return decorate(result, pool.difficulty, note);
+  }
+
+  /**
+   * Força de Vontade: rerrola até 3 dados comuns, nunca os de Fome, e marca 1 dano
+   * superficial na Força de Vontade, como nas regras de V5.
+   */
+  async willpowerReroll(actorId: string, req: WillpowerReroll): Promise<RollResult> {
+    const { dice } = req;
+    if (dice.kind !== 'pool' || !dice.rerollable || (dice.rerolled?.length ?? 0) > 0) {
+      throw new UnsupportedError('Esta rolagem não pode ser rerrolada.');
+    }
+    const picks = [...new Set(req.indices)]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < dice.basic.length)
+      .slice(0, 3);
+    if (picks.length === 0) throw new UnsupportedError('Escolha até 3 dados comuns para rerrolar.');
+    const actor = await this.foundry.getActor(actorId);
+    const rolled = await this.foundry.systemRoll({
+      system: 'wod5e',
+      actorId,
+      mode: req.mode,
+      title: `${req.title}: rerrolagem com Força de Vontade`,
+      basicDice: picks.length,
+      hungerDice: 0,
+      difficulty: dice.difficulty,
+    });
+    const fresh = splitDice(rolled.dice).basic;
+    const basic = dice.basic.map((v, i) => {
+      const at = picks.indexOf(i);
+      return at >= 0 ? (fresh[at] ?? v) : v;
+    });
+    const track = readTrack(actor.system, 'willpower');
+    await this.set(actorId, trackChanges('willpower', applyDamage(track, 1, 'superficial')));
+    const result = decorate(
+      {
+        formula: '',
+        total: 0,
+        dice: [toDiceRoll('dv', basic), toDiceRoll('dg', dice.hunger)].filter(
+          (d) => d.results.length > 0,
+        ),
+        ...(rolled.chatMessageId ? { chatMessageId: rolled.chatMessageId } : {}),
+      },
+      dice.difficulty,
+      dice.note,
+    );
+    return result.v5 ? { ...result, v5: { ...result.v5, rerolled: picks } } : result;
+  }
+
+  /**
+   * Parada guardada num item, como uma rolagem salva ou a caçada do predador: as
+   * características dela, mais o modificador, com Fome.
+   */
+  private async rollItemPool(
+    actor: ActorData,
+    roll: ItemData,
+    title: string,
+    mode: RollMode,
+  ): Promise<RollResult> {
+    const size = savedPool(actor, roll);
+    const dice = splitPool(size, hasHunger(actor) ? num(actor.system, 'hunger.value') : 0);
+    const result = await this.foundry.systemRoll({
+      system: 'wod5e',
+      actorId: actor.id,
+      mode,
+      title,
+      basicDice: dice.basic,
+      hungerDice: dice.hunger,
+      difficulty: 0,
+    });
+    return decorate(result, 0);
   }
 
   /** Teste de sangue: cada dado de Fome que falha sobe a Fome em 1, pelo próprio sistema. */
@@ -316,7 +436,12 @@ export class VampireAdapter extends GenericAdapter {
           ? `Fome já no máximo (${String(max)})`
           : `Fome ${String(hunger)} → ${String(next)}`;
     }
-    return { ...result, formula: diceText(result.dice), summary };
+    return {
+      ...result,
+      formula: diceText(result.dice),
+      summary,
+      v5: { ...splitDice(result.dice), difficulty: 0, kind: 'rouse', rerollable: false },
+    };
   }
 
   /** Cura com sangue: um Teste de sangue que cura dano superficial pela Potência do Sangue. */
@@ -361,6 +486,7 @@ export class VampireAdapter extends GenericAdapter {
       summary: passed
         ? 'Remorso sentido: as Manchas somem'
         : `Sem remorso: Humanidade ${String(humanity)} → ${String(Math.max(humanity - 1, 0))}`,
+      v5: { ...splitDice(result.dice), difficulty: 0, kind: 'remorse', rerollable: false },
     };
   }
 
@@ -401,6 +527,7 @@ export class VampireAdapter extends GenericAdapter {
         difficulty: 0,
       }),
       0,
+      rouse ? `Teste de sangue: ${rouse.summary ?? ''}` : undefined,
     );
     return rouse
       ? { ...result, summary: `${rouse.summary ?? ''} · ${result.summary ?? ''}` }
@@ -421,16 +548,7 @@ function num(system: Record<string, unknown>, path: string, fallback = 0): numbe
   return typeof node === 'number' && Number.isFinite(node) ? node : fallback;
 }
 
-function str(system: Record<string, unknown>, path: string): string {
-  let node: unknown = system;
-  for (const key of path.split('.')) {
-    if (typeof node !== 'object' || node === null) return '';
-    node = (node as Record<string, unknown>)[key];
-  }
-  return typeof node === 'string' ? node.trim() : '';
-}
-
-/** "Vampiro · Toreador · 12ª geração · Predador: Sereia · Galerista" */
+/** "Vampiro · Toreador · 12ª geração": o tipo, o clã e a geração, como na Opção 1. */
 function subtitle(actor: ActorData): string | undefined {
   const parts: string[] = [];
   const type = ACTOR_TYPES[actor.type];
@@ -442,45 +560,89 @@ function subtitle(actor: ActorData): string | undefined {
   if (generation) {
     parts.push(/^\d+$/.test(generation) ? `${generation}ª geração` : `Geração ${generation}`);
   }
-  const predator = actor.items.find((i) => i.type === 'predatorType')?.name;
-  if (predator) parts.push(`Predador: ${predator}`);
-  const concept = str(actor.system, 'headers.concept');
-  if (concept) parts.push(concept);
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
-/** O resumo do painel, como a ficha da V5: atributos e habilidades em três colunas. */
+function str(system: Record<string, unknown>, path: string): string {
+  let node: unknown = system;
+  for (const key of path.split('.')) {
+    if (typeof node !== 'object' || node === null) return '';
+    node = (node as Record<string, unknown>)[key];
+  }
+  return typeof node === 'string' ? node.trim() : '';
+}
+
+/** Rolagens salvas na ficha (itens `customRoll`), na ordem que a ficha guarda. */
+function savedRolls(actor: ActorData): ItemData[] {
+  return actor.items
+    .filter((i) => i.type === 'customRoll')
+    .sort(
+      (a, b) =>
+        (a.sort ?? 0) - (b.sort ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+    );
+}
+
+const PATH_GROUPS: Record<string, Group> = { attributes: 'a', skills: 's', disciplines: 'd' };
+
+/** "attributes.dexterity" vira o nome e o valor da característica na ficha. */
+function pathTrait(actor: ActorData, path: string): PoolTrait | undefined {
+  const [category = '', id = ''] = path.split('.');
+  const group = PATH_GROUPS[category];
+  return group ? traits(actor, group).find((t) => t.key === `${group}_${id}`) : undefined;
+}
+
+/** Os dados de uma rolagem salva: características somadas ao modificador. */
+function savedPool(actor: ActorData, roll: ItemData): number {
+  const size = poolPaths(roll).reduce((sum, path) => sum + (pathTrait(actor, path)?.value ?? 0), 0);
+  return Math.max(size + num(roll.system ?? {}, 'modifier'), 0);
+}
+
+/**
+ * O resumo do painel, como a Opção 1: atributos e habilidades em colunas Físicos, Sociais e
+ * Mentais, com pontos, e as Disciplinas com os poderes. O título da seção é o nome da primeira
+ * coluna, e as outras ficam sem nome: um campo só para o título deixava uma linha em branco.
+ */
 function overview(actor: ActorData): SheetBlock[] {
+  const line = (t: PoolTrait) => `${t.label} ${dots(t.value)}`;
+  const inGroup = (keys: readonly string[]) => (t: PoolTrait) => keys.includes(t.key.slice(2));
+  const section = (title: string, columns: { label: string; lines: string[]; empty: string }[]) =>
+    columns.map((c, i) => ({
+      label: i === 0 ? title : '',
+      text: [`**${c.label}**`, ...(c.lines.length > 0 ? c.lines : [c.empty])].join('\n'),
+      inline: true,
+    }));
   const attributes = traits(actor, 'a');
   const skills = traits(actor, 's').filter((t) => t.value > 0);
   const known = new Set<string>(SKILL_COLUMNS.flatMap((c) => c.keys.map((k) => `s_${k}`)));
-  const line = (t: PoolTrait) => `${t.label} ${dots(t.value)}`;
-  const column = (list: PoolTrait[]) => (list.length > 0 ? list.map(line).join('\n') : '—');
   const blocks: SheetBlock[] = [
-    ...ATTRIBUTE_COLUMNS.map((c) => ({
-      label: `Atributos ${c.label.toLowerCase()}`,
-      text: column(
-        attributes.filter((t) => (c.keys as readonly string[]).includes(t.key.slice(2))),
-      ),
-      inline: true,
-    })),
-    ...SKILL_COLUMNS.map((c, i) => ({
-      label: `Habilidades ${c.label.toLowerCase()}`,
-      text: column(
-        skills.filter(
-          (t) =>
-            (c.keys as readonly string[]).includes(t.key.slice(2)) ||
-            // habilidades criadas pelo mestre entram na última coluna
-            (i === SKILL_COLUMNS.length - 1 && !known.has(t.key)),
-        ),
-      ),
-      inline: true,
-    })),
+    ...section(
+      'ATRIBUTOS',
+      ATTRIBUTE_COLUMNS.map((c) => ({
+        label: c.label,
+        lines: attributes.filter(inGroup(c.keys)).map(line),
+        empty: '—',
+      })),
+    ),
+    ...section(
+      'HABILIDADES',
+      SKILL_COLUMNS.map((c, i) => ({
+        label: c.label,
+        // habilidades criadas pelo mestre entram na última coluna
+        lines: skills
+          .filter(
+            (t) => inGroup(c.keys)(t) || (i === SKILL_COLUMNS.length - 1 && !known.has(t.key)),
+          )
+          .map(line),
+        empty: 'Nenhuma com pontos',
+      })),
+    ),
   ];
-  const disciplines = traits(actor, 'd').filter((t) => t.value > 0);
+  const disciplines = traits(actor, 'd')
+    .filter((t) => t.value > 0)
+    .sort((x, y) => y.value - x.value);
   if (disciplines.length > 0) {
     blocks.push({
-      label: 'Disciplinas',
+      label: 'DISCIPLINAS',
       text: disciplines
         .map((d) => {
           const names = powers(actor)
@@ -492,6 +654,15 @@ function overview(actor: ActorData): SheetBlock[] {
     });
   }
   return blocks;
+}
+
+/** "1 superficial", "1 superficial, 2 agravado" ou nada, sem dano. */
+function damageDetail(track: DamageTrack): { detail?: string } {
+  const parts = [
+    ...(track.superficial > 0 ? [`${String(track.superficial)} superficial`] : []),
+    ...(track.aggravated > 0 ? [`${String(track.aggravated)} agravado`] : []),
+  ];
+  return parts.length > 0 ? { detail: parts.join(', ') } : {};
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -558,6 +729,7 @@ export function poolLabel(actor: ActorData, pool: PoolChoice): string {
   if (pool.difficulty > 0) parts.push(`dificuldade ${String(pool.difficulty)}`);
   if (pool.modifier !== 0)
     parts.push(`${pool.modifier > 0 ? '+' : '−'}${String(Math.abs(pool.modifier))}`);
+  if (pool.surge) parts.push('Blood Surge');
   return parts.join(', ');
 }
 
@@ -577,8 +749,48 @@ function disciplineOf(power: ItemData): string {
   return typeof id === 'string' ? (DISCIPLINES[id] ?? fallbackLabel(id)) : 'Disciplina';
 }
 
+/** "Toque do Oblívio (Oblívio, nível 3)": o nível é o do poder, não o da Disciplina. */
 function powerLabel(power: ItemData): string {
-  return `${power.name} (${disciplineOf(power)} ${String(num(power.system ?? {}, 'level'))})`;
+  return `${power.name} (${disciplineOf(power)}, nível ${String(num(power.system ?? {}, 'level'))})`;
+}
+
+function predatorOf(actor: ActorData): ItemData | undefined {
+  return actor.items.find((i) => i.type === 'predatorType');
+}
+
+/** "Raciocínio + Manha": as características de uma parada guardada num item. */
+function itemPoolLabel(actor: ActorData, item: ItemData): string {
+  return poolPaths(item)
+    .map((path) => pathTrait(actor, path)?.label ?? fallbackLabel(path.split('.').at(-1) ?? path))
+    .join(' + ');
+}
+
+/** A caçada do tipo de predador, quando ele tem parada na ficha. */
+function huntingRoll(actor: ActorData): RollOption | undefined {
+  const predator = predatorOf(actor);
+  if (!predator || poolPaths(predator).length === 0) return undefined;
+  return { id: `predator.${predator.id}`, label: `Caçada: ${predator.name}` };
+}
+
+/** Clã e tipo de predador, com a descrição de cada um e a rolagem de caçada. */
+function originSection(actor: ActorData): SheetSection {
+  const rows: SheetSection['rows'] = [];
+  for (const [type, title] of [
+    ['clan', 'Clã'],
+    ['predatorType', 'Predador'],
+  ] as const) {
+    const item = actor.items.find((i) => i.type === type);
+    if (!item) continue;
+    const description = itemDescription(item.description);
+    const hunt = type === 'predatorType' && poolPaths(item).length > 0;
+    rows.push({
+      label: `${title}: ${item.name}`,
+      value: hunt ? `caçada: ${itemPoolLabel(actor, item)}` : '',
+      ...(hunt ? { rollId: `predator.${item.id}` } : {}),
+      ...(description ? { description } : {}),
+    });
+  }
+  return { label: 'Clã e predador', rows };
 }
 
 /** Disciplinas com os poderes de cada uma; poderes com parada ou custo podem ser rolados. */
@@ -590,10 +802,12 @@ function disciplineSection(actor: ActorData): SheetSection {
     for (const power of powers(actor).filter((p) => p.system?.discipline === id)) {
       const level = num(power.system ?? {}, 'level');
       const cost = num(power.system ?? {}, 'cost');
+      const description = itemDescription(power.description);
       rows.push({
         label: `↳ ${power.name}`,
         value: `nível ${String(level)}${cost > 0 ? `, ${String(cost)} Teste de sangue` : ''}`,
         rollId: `power.${power.id}`,
+        ...(description ? { description } : {}),
       });
     }
   }
@@ -634,8 +848,16 @@ function diceText(dice: DiceRoll[]): string {
   return parts.join(' + ');
 }
 
+/** Dados já rolados no formato do wod5e, como na rerrolagem: `dv` comuns e `dg` de Fome. */
+function toDiceRoll(kind: 'dv' | 'dg', values: number[]): DiceRoll {
+  return {
+    notation: `${String(values.length)}d${kind === 'dv' ? 'v' : 'g'}cs>5`,
+    results: values.map((value) => ({ value, kept: true })),
+  };
+}
+
 /** Resultado com o texto das regras de V5 e os dados com nome. */
-function decorate(result: RollResult, difficulty: number): RollResult {
+function decorate(result: RollResult, difficulty: number, note?: string): RollResult {
   const { basic, hunger } = splitDice(result.dice);
   const outcome = v5Outcome(basic, hunger, difficulty);
   return {
@@ -643,6 +865,14 @@ function decorate(result: RollResult, difficulty: number): RollResult {
     total: outcome.successes,
     formula: diceText(result.dice),
     summary: outcomeText(outcome),
+    v5: {
+      basic,
+      hunger,
+      difficulty,
+      kind: 'pool',
+      rerollable: basic.length > 0,
+      ...(note ? { note } : {}),
+    },
     dice: result.dice.map((d) => ({
       ...d,
       notation: kindOf(d) === 'hunger' ? 'Fome' : kindOf(d) === 'basic' ? 'Comuns' : d.notation,

@@ -39,8 +39,9 @@ import { PANEL_IDS } from '../characters/panel.render.js';
 import { replyWithError } from '../interaction-errors.js';
 import { PoolCommands } from './pool.commands.js';
 import { RollAutocomplete } from './roll.autocomplete.js';
-import { RollPublisher } from './roll-publisher.service.js';
+import { RollPublisher, showPrivate } from './roll-publisher.service.js';
 import {
+  decodeDice,
   DEFAULT_ROLL,
   FORMULA_FIELD,
   formulaOf,
@@ -49,6 +50,7 @@ import {
   MODES,
   parseState,
   ROLL_IDS,
+  rollCard,
   rollScreen,
   type RollState,
 } from './roll.render.js';
@@ -223,13 +225,8 @@ export class RollCommands {
         published.summary,
         this.rolls.favorites(table, actorId),
       );
-      await interaction.editReply({
-        ...screen,
-        embeds: [
-          ...(screen.embeds ?? []),
-          ...(published.privateResult ? [published.privateResult] : []),
-        ],
-      });
+      await interaction.editReply(screen);
+      await showPrivate(interaction, published);
     } catch (error) {
       await replyWithError(interaction, error, this.logger, { keepMessage: true });
     }
@@ -272,13 +269,8 @@ export class RollCommands {
         published.summary,
         this.rolls.favorites(table, actorId),
       );
-      await interaction.editReply({
-        ...screen,
-        embeds: [
-          ...(screen.embeds ?? []),
-          ...(published.privateResult ? [published.privateResult] : []),
-        ],
-      });
+      await interaction.editReply(screen);
+      await showPrivate(interaction, published);
     } catch (error) {
       await replyWithError(interaction, error, this.logger, { keepMessage: true });
     }
@@ -422,6 +414,49 @@ export class RollCommands {
     await this.publishAndReply(interaction, table, actorId, outcome);
   }
 
+  /**
+   * Rerrolagem com Força de Vontade, pelo menu do cartão: os dados e a dificuldade vêm no ID,
+   * e o cartão é trocado pelo novo resultado, sem o menu, já que só se rerrola uma vez.
+   */
+  @StringSelect(`${ROLL_IDS.willpower}/:tableId/:actorId/:mode/:difficulty/:basic/:hunger`)
+  async willpower(
+    @Context() [interaction]: StringSelectContext,
+    @SelectedStrings() picks: string[],
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+    @ComponentParam('mode') mode: string,
+    @ComponentParam('difficulty') difficulty: string,
+    @ComponentParam('basic') basic: string,
+    @ComponentParam('hunger') hunger: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.deferUpdate();
+      const diff = Number(difficulty);
+      const outcome = await this.rolls.reroll(
+        table,
+        actorId,
+        this.context.who(interaction, table),
+        {
+          title: interaction.message.embeds[0]?.title ?? 'Rolagem',
+          dice: {
+            basic: decodeDice(basic),
+            hunger: decodeDice(hunger),
+            difficulty: Number.isInteger(diff) && diff >= 0 ? diff : 0,
+            kind: 'pool',
+            rerollable: true,
+          },
+          indices: picks.map(Number),
+          mode: isRollMode(mode) ? mode : 'publicroll',
+        },
+      );
+      await interaction.editReply({ ...rollCard(outcome), attachments: [], components: [] });
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger, { keepMessage: true });
+    }
+  }
+
   private async publishAndReply(
     interaction:
       | ChatInputCommandInteraction<'cached'>
@@ -441,7 +476,8 @@ export class RollCommands {
     );
     await interaction.editReply({
       content: published.summary,
-      embeds: published.privateResult ? [published.privateResult] : [],
+      embeds: [],
+      ...published.privateResult,
     });
   }
 }

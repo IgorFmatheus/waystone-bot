@@ -43,14 +43,14 @@ describe('poolScreen', () => {
 
     expect(embed.description).toBe('Lúcia\nDificuldade: 3 · Dados extras: −1');
     expect(components.map((c) => c.custom_id)).toEqual([
-      'pool/first/7/lucia/d_presence/3/-1/gmroll',
-      'pool/second/7/lucia/a_charisma/3/-1/gmroll',
-      'pool/set/7/lucia/a_charisma/d_presence/2/-1/gmroll/d-',
-      'pool/set/7/lucia/a_charisma/d_presence/4/-1/gmroll/d+',
-      'pool/set/7/lucia/a_charisma/d_presence/3/-2/gmroll/m-',
-      'pool/set/7/lucia/a_charisma/d_presence/3/0/gmroll/m+',
-      'pool/mode/7/lucia/a_charisma/d_presence/3/-1',
-      'pool/go/7/lucia/a_charisma/d_presence/3/-1/gmroll',
+      'pool/first/7/lucia/d_presence/3/-1/0/gmroll',
+      'pool/second/7/lucia/a_charisma/3/-1/0/gmroll',
+      'pool/set/7/lucia/a_charisma/d_presence/2/-1/0/gmroll/d-',
+      'pool/set/7/lucia/a_charisma/d_presence/4/-1/0/gmroll/d+',
+      'pool/set/7/lucia/a_charisma/d_presence/3/-2/0/gmroll/m-',
+      'pool/set/7/lucia/a_charisma/d_presence/3/0/0/gmroll/m+',
+      'pool/mode/7/lucia/a_charisma/d_presence/3/-1/0',
+      'pool/go/7/lucia/a_charisma/d_presence/3/-1/0/gmroll',
     ]);
     expect(components[7]?.label).toBe('Rolar 6 dados');
     expect(components[1]?.options?.[0]).toEqual({
@@ -58,6 +58,33 @@ describe('poolScreen', () => {
       value: '-',
       default: false,
     });
+  });
+
+  it('liga o Blood Surge só para vampiros, somando os dados da Potência', () => {
+    const withSurge = { ...OPTIONS, surge: 2 };
+    const off = poolScreen('Lúcia', TARGET, withSurge, STATE);
+    const rowOf = (message: typeof off) =>
+      (message.components?.at(-1) as { toJSON: () => { components: Plain[] } }).toJSON().components;
+
+    expect(rowOf(off).map((c) => c.label)).toEqual(['Rolar 6 dados', 'Blood Surge (+2)']);
+    expect(rowOf(off)[1]?.custom_id).toBe(
+      'pool/set/7/lucia/a_charisma/d_presence/3/-1/1/gmroll/bs',
+    );
+    const on = poolScreen('Lúcia', TARGET, withSurge, { ...STATE, surge: true });
+    expect(rowOf(on).map((c) => c.label)).toEqual(['Rolar 8 dados', 'Blood Surge ligado (+2)']);
+    expect(rowOf(on)[0]?.custom_id).toBe('pool/go/7/lucia/a_charisma/d_presence/3/-1/1/gmroll');
+    // sem Fome, como um carniçal, o botão não aparece
+    expect(render(STATE).components.at(-1)?.label).toBe('Rolar 6 dados');
+    expect(
+      parsePoolState({
+        first: 'a_strength',
+        second: '-',
+        difficulty: '0',
+        modifier: '0',
+        surge: '1',
+        mode: 'publicroll',
+      }).surge,
+    ).toBe(true);
   });
 
   it('lê os IDs corrigindo valores fora dos limites', () => {

@@ -3,6 +3,7 @@ import type {
   ChatRollData,
   RollMode,
   RollResult,
+  V5Dice,
 } from '../../foundry/foundry-client.js';
 
 /** Recursos que o adaptador oferece; definem quais botões aparecem no Discord. */
@@ -29,7 +30,15 @@ export interface SheetResource {
    * Caixinhas no lugar da barra, como nas fichas de World of Darkness: `lead` marcadas no
    * começo, `half` meio marcadas e `tail` marcadas no fim; as outras ficam vazias.
    */
-  track?: { lead?: number; half?: number; tail?: number };
+  track?: {
+    lead?: number;
+    half?: number;
+    tail?: number;
+    /** `blood` pinta as marcadas do começo de vermelho, como a Fome; sem ele, ficam claras. */
+    tone?: 'blood';
+  };
+  /** `false` mostra só o valor, como "Humanidade 7", sem o máximo. */
+  showMax?: boolean;
 }
 
 /** Bloco do resumo da ficha no painel, como uma coluna de atributos. */
@@ -38,6 +47,7 @@ export interface SheetBlock {
   text: string;
   /** Blocos lado a lado, em até três colunas no Discord. */
   inline?: boolean;
+  /* Um bloco sem texto vira um título de seção, como "ATRIBUTOS". */
 }
 
 /** Aba da ficha do Foundry que pode virar imagem. */
@@ -48,7 +58,13 @@ export interface SheetTab {
 
 export interface SheetSection {
   label: string;
-  rows: { label: string; value: string; rollId?: string }[];
+  rows: {
+    label: string;
+    value: string;
+    rollId?: string;
+    /** Descrição em texto do Discord, que a ficha mostra em "Ver descrição". */
+    description?: string;
+  }[];
 }
 
 export interface SheetView {
@@ -57,6 +73,10 @@ export interface SheetView {
   img?: string;
   /** Linha sob o nome, como "Vampiro · Toreador · 12ª geração". */
   subtitle?: string;
+  /** Cor de destaque do painel. */
+  color?: number;
+  /** Dados curtos ao lado do estado do mundo, como "Potência do Sangue 1". */
+  facts?: string[];
   resources: SheetResource[];
   /** Resumo no painel, no formato da ficha do sistema; sem ele, o painel mostra só os recursos. */
   overview?: SheetBlock[];
@@ -100,6 +120,18 @@ export interface PoolTrait {
 export interface DicePoolOptions {
   first: PoolTrait[];
   second: PoolTrait[];
+  /** Dados que o Blood Surge soma para este personagem; sem ele, a opção não aparece. */
+  surge?: number;
+}
+
+/** Rerrolagem de até 3 dados comuns de uma rolagem de parada, paga com Força de Vontade. */
+export interface WillpowerReroll {
+  /** Nome da rolagem, para o chat do Foundry. */
+  title: string;
+  dice: V5Dice;
+  /** Índices dos dados comuns a rerrolar. */
+  indices: number[];
+  mode: RollMode;
 }
 
 /** Cartão de uma mensagem do chat do Foundry no Discord. */
@@ -113,6 +145,8 @@ export interface ChatView {
   rolls: ChatRollData[];
   /** Resultado nas palavras do sistema, como "3 sucessos · crítico confuso". */
   summary?: string;
+  /** Dados de uma rolagem de World of Darkness, que o Discord desenha um a um. */
+  v5?: V5Dice;
 }
 
 /** Contrato de cada sistema de RPG: genérico, perfil JSON ou especialização. */
@@ -142,4 +176,6 @@ export interface SystemAdapter {
    * com anotações, biografia ou configurações ficam de fora.
    */
   sheetTabs(): SheetTab[];
+  /** Só em sistemas com Força de Vontade, como Vampiro: devolve a rolagem com os dados novos. */
+  willpowerReroll?(actorId: string, req: WillpowerReroll): Promise<RollResult>;
 }

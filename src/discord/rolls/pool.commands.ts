@@ -21,7 +21,7 @@ import type { TableRow } from '../../persistence/schema.js';
 import { decodePool, encodePool } from '../../systems/core/dice-pool.js';
 import { CharacterContext, notInGuild } from '../characters/character-context.js';
 import { replyWithError } from '../interaction-errors.js';
-import { RollPublisher } from './roll-publisher.service.js';
+import { RollPublisher, showPrivate } from './roll-publisher.service.js';
 import {
   defaultPool,
   parsePoolState,
@@ -57,13 +57,16 @@ export class PoolCommands {
     const options = await this.characters.adapter(table).dicePool(actorId);
     const last = this.threads.findByActor(table.id, actorId)?.lastRollId;
     const previous = last ? decodePool(last) : undefined;
-    const state: PoolState = previous ? { ...previous, mode } : defaultPool(options, mode);
+    // o Blood Surge gasta sangue: a tela abre com ele desligado, mesmo que a última o usasse
+    const state: PoolState = previous
+      ? { ...previous, surge: false, mode }
+      : defaultPool(options, mode);
     await interaction.editReply(
       poolScreen(actor.name, { tableId: table.id, actorId }, options, state),
     );
   }
 
-  @StringSelect(`${POOL_IDS.first}/${TARGET}/:second/:difficulty/:modifier/:mode`)
+  @StringSelect(`${POOL_IDS.first}/${TARGET}/:second/:difficulty/:modifier/:surge/:mode`)
   async first(
     @Context() [interaction]: StringSelectContext,
     @SelectedStrings() [first = '']: string[],
@@ -72,12 +75,20 @@ export class PoolCommands {
     @ComponentParam('second') second: string,
     @ComponentParam('difficulty') difficulty: string,
     @ComponentParam('modifier') modifier: string,
+    @ComponentParam('surge') surge: string,
     @ComponentParam('mode') mode: string,
   ) {
-    await this.update(interaction, tableId, actorId, { first, second, difficulty, modifier, mode });
+    await this.update(interaction, tableId, actorId, {
+      first,
+      second,
+      difficulty,
+      modifier,
+      surge,
+      mode,
+    });
   }
 
-  @StringSelect(`${POOL_IDS.second}/${TARGET}/:first/:difficulty/:modifier/:mode`)
+  @StringSelect(`${POOL_IDS.second}/${TARGET}/:first/:difficulty/:modifier/:surge/:mode`)
   async second(
     @Context() [interaction]: StringSelectContext,
     @SelectedStrings() [second = '-']: string[],
@@ -86,12 +97,20 @@ export class PoolCommands {
     @ComponentParam('first') first: string,
     @ComponentParam('difficulty') difficulty: string,
     @ComponentParam('modifier') modifier: string,
+    @ComponentParam('surge') surge: string,
     @ComponentParam('mode') mode: string,
   ) {
-    await this.update(interaction, tableId, actorId, { first, second, difficulty, modifier, mode });
+    await this.update(interaction, tableId, actorId, {
+      first,
+      second,
+      difficulty,
+      modifier,
+      surge,
+      mode,
+    });
   }
 
-  @Button(`${POOL_IDS.set}/${TARGET}/:first/:second/:difficulty/:modifier/:mode/:slot`)
+  @Button(`${POOL_IDS.set}/${TARGET}/:first/:second/:difficulty/:modifier/:surge/:mode/:slot`)
   async set(
     @Context() [interaction]: ButtonContext,
     @ComponentParam('tableId') tableId: string,
@@ -100,12 +119,20 @@ export class PoolCommands {
     @ComponentParam('second') second: string,
     @ComponentParam('difficulty') difficulty: string,
     @ComponentParam('modifier') modifier: string,
+    @ComponentParam('surge') surge: string,
     @ComponentParam('mode') mode: string,
   ) {
-    await this.update(interaction, tableId, actorId, { first, second, difficulty, modifier, mode });
+    await this.update(interaction, tableId, actorId, {
+      first,
+      second,
+      difficulty,
+      modifier,
+      surge,
+      mode,
+    });
   }
 
-  @StringSelect(`${POOL_IDS.mode}/${TARGET}/:first/:second/:difficulty/:modifier`)
+  @StringSelect(`${POOL_IDS.mode}/${TARGET}/:first/:second/:difficulty/:modifier/:surge`)
   async mode(
     @Context() [interaction]: StringSelectContext,
     @SelectedStrings() [mode = 'publicroll']: string[],
@@ -115,11 +142,19 @@ export class PoolCommands {
     @ComponentParam('second') second: string,
     @ComponentParam('difficulty') difficulty: string,
     @ComponentParam('modifier') modifier: string,
+    @ComponentParam('surge') surge: string,
   ) {
-    await this.update(interaction, tableId, actorId, { first, second, difficulty, modifier, mode });
+    await this.update(interaction, tableId, actorId, {
+      first,
+      second,
+      difficulty,
+      modifier,
+      surge,
+      mode,
+    });
   }
 
-  @Button(`${POOL_IDS.go}/${TARGET}/:first/:second/:difficulty/:modifier/:mode`)
+  @Button(`${POOL_IDS.go}/${TARGET}/:first/:second/:difficulty/:modifier/:surge/:mode`)
   async go(
     @Context() [interaction]: ButtonContext,
     @ComponentParam('tableId') tableId: string,
@@ -128,9 +163,10 @@ export class PoolCommands {
     @ComponentParam('second') second: string,
     @ComponentParam('difficulty') difficulty: string,
     @ComponentParam('modifier') modifier: string,
+    @ComponentParam('surge') surge: string,
     @ComponentParam('mode') mode: string,
   ) {
-    const state = parsePoolState({ first, second, difficulty, modifier, mode });
+    const state = parsePoolState({ first, second, difficulty, modifier, surge, mode });
     try {
       if (!interaction.inCachedGuild()) throw notInGuild();
       const table = this.context.table(interaction, tableId);
@@ -158,13 +194,8 @@ export class PoolCommands {
         state,
         published.summary,
       );
-      await interaction.editReply({
-        ...screen,
-        embeds: [
-          ...(screen.embeds ?? []),
-          ...(published.privateResult ? [published.privateResult] : []),
-        ],
-      });
+      await interaction.editReply(screen);
+      await showPrivate(interaction, published);
     } catch (error) {
       await replyWithError(interaction, error, this.logger, { keepMessage: true });
     }

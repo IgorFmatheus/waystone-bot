@@ -34,6 +34,24 @@ export interface PanelData {
   online: boolean;
   capabilities: Capability[];
   lastRoll?: { formula: string; total: number };
+  /** Retrato que o Discord consegue buscar, já com o endereço do Foundry. */
+  portrait?: string;
+}
+
+/**
+ * Endereço público do retrato: uma URL https ou um caminho do Foundry, que serve os arquivos
+ * do mundo sem login, quando o Foundry está em https. SVG fica de fora: o Discord não mostra.
+ */
+export function portraitUrl(img: string | undefined, foundryUrl: string): string | undefined {
+  if (!img) return undefined;
+  try {
+    const base = foundryUrl.endsWith('/') ? foundryUrl : `${foundryUrl}/`;
+    const url = new URL(img, base);
+    if (url.protocol !== 'https:' || url.pathname.toLowerCase().endsWith('.svg')) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Personagens no Discord: o principal de cada jogador, quem pode vê-los e o painel. */
@@ -121,9 +139,11 @@ export class CharacterService {
   async panel(table: TableRow, actorId: string): Promise<PanelData> {
     const sheet = await this.sheet(table, actorId);
     const thread = this.threads.findByActor(table.id, actorId);
+    const portrait = portraitUrl(sheet.img, this.foundry.instance(table.instanceId).url);
     return {
       table,
       sheet,
+      ...(portrait ? { portrait } : {}),
       online: sheet.savedAt === undefined,
       capabilities: this.adapter(table).capabilities(),
       ...(thread?.lastFormula && thread.lastTotal !== null

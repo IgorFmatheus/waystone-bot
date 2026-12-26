@@ -30,11 +30,13 @@ function panel(overrides: Partial<PanelData> = {}): PanelData {
 }
 
 function json(message: ReturnType<typeof panelMessage>) {
-  const embed = (message.embeds?.[0] as { toJSON: () => APIEmbed }).toJSON();
+  const [embed, body = embed] = (message.embeds ?? []).map((e) =>
+    (e as { toJSON: () => APIEmbed }).toJSON(),
+  ) as [APIEmbed, APIEmbed?];
   const rows = (message.components ?? []).map((c) =>
     (c as { toJSON: () => APIActionRowComponent<APIComponentInActionRow> }).toJSON(),
   );
-  return { embed, components: rows.flatMap((r) => r.components) };
+  return { embed, body, components: rows.flatMap((r) => r.components) };
 }
 
 describe('bar', () => {
@@ -199,38 +201,78 @@ describe('painel de sistemas com parada e ações', () => {
 });
 
 describe('ficha no formato do sistema', () => {
-  it('desenha caixinhas: marcadas, vazias e meio marcadas', () => {
-    expect(boxes(5, { lead: 2 })).toBe('■■□□□');
+  it('desenha caixinhas em texto nas telas sem imagem', () => {
+    expect(boxes(5, { lead: 2, tone: 'blood' })).toBe('■■□□□');
     expect(boxes(5, { half: 1, tail: 1 })).toBe('□□□◪■');
-    expect(boxes(10, { lead: 7, half: 1 })).toBe('■■■■■■■□□◪');
     expect(boxes(3, { lead: 5, half: 2 })).toBe('■■■');
   });
 
-  it('mostra a linha do clã, as colunas e o Ver no Foundry', () => {
+  it('segue a Opção 1: recursos desenhados, colunas num segundo cartão e Ver como no Foundry', () => {
     const vampire: SheetView = {
       ...SHEET,
-      subtitle: 'Vampiro · Toreador',
-      resources: [{ key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2 } }],
+      subtitle: 'Vampiro · Toreador · 12ª geração',
+      facts: ['Potência do Sangue 1'],
+      resources: [
+        { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2, tone: 'blood' } },
+        {
+          key: 'humanity',
+          label: 'Humanidade',
+          value: 7,
+          max: 10,
+          showMax: false,
+          detail: '1 Mancha',
+          track: { lead: 7, half: 1 },
+        },
+        {
+          key: 'health',
+          label: 'Vitalidade',
+          value: 4,
+          max: 5,
+          detail: '1 superficial',
+          track: { half: 1 },
+        },
+        { key: 'willpower', label: 'Força de Vontade', value: 6, max: 6, track: {} },
+      ],
       overview: [
-        { label: 'Atributos físicos', text: 'Força ●●○○○', inline: true },
-        { label: 'Disciplinas', text: 'Presença ●●●○○' },
+        { label: 'ATRIBUTOS', text: '**Físicos**\nForça ●●○○○', inline: true },
+        { label: '', text: '**Sociais**\nCarisma ●●●●○', inline: true },
       ],
     };
-    const { embed, components } = json(
-      panelMessage(
-        panel({ sheet: vampire, capabilities: ['sheet', 'dicePool', 'resources', 'sheetImage'] }),
-      ),
+    const message = panelMessage(
+      panel({
+        sheet: vampire,
+        capabilities: ['sheet', 'dicePool', 'resources', 'actions', 'items', 'sheetImage'],
+        lastRoll: { formula: 'Carisma + Persuasão, dificuldade 3', total: 4 },
+        portrait: 'https://foundry.example/worlds/rio/lucia.webp',
+      }),
     );
+    const { embed, body, components } = json(message);
+    const blank = '\u200b';
 
-    expect(embed.description).toBe('Vampiro · Toreador\nMundo online\n\n**Fome** 2 / 5\n■■□□□');
-    expect(embed.fields).toEqual([
-      { name: 'Atributos físicos', value: 'Força ●●○○○', inline: true },
-      { name: 'Disciplinas', value: 'Presença ●●●○○', inline: false },
+    expect(embed.description).toBe(
+      'Vampiro · Toreador · 12ª geração\nMundo online · Potência do Sangue 1',
+    );
+    expect(embed.thumbnail?.url).toBe('https://foundry.example/worlds/rio/lucia.webp');
+    // os recursos vão desenhados numa imagem anexada; as colunas, num segundo cartão
+    expect(embed.image?.url).toBe('attachment://recursos.png');
+    expect(embed.fields).toBeUndefined();
+    expect(body.fields).toEqual([
+      { name: 'ATRIBUTOS', value: '**Físicos**\nForça ●●○○○', inline: true },
+      { name: blank, value: '**Sociais**\nCarisma ●●●●○', inline: true },
     ]);
-    expect(components.at(-1)).toMatchObject({
-      custom_id: 'panel/foundry/3/helena',
-      label: 'Ver no Foundry',
-      disabled: false,
-    });
+    expect(message.files).toHaveLength(1);
+    expect(message.attachments).toEqual([]);
+    expect(body.footer?.text).toBe(
+      'Última rolagem: Carisma + Persuasão, dificuldade 3 · 4 sucessos',
+    );
+    expect(components.map((c) => (c as { label?: string }).label)).toEqual([
+      'Rolar',
+      'Repetir Carisma + Persuasão, dificuldade 3',
+      'Ações',
+      'Recursos',
+      'Itens',
+      'Histórico',
+      'Ver como no Foundry',
+    ]);
   });
 });

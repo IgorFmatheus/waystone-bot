@@ -49,3 +49,23 @@ export function truncate(
   if (text.length <= max) return text;
   return `${text.slice(0, max - notice.length).trimEnd()}${notice}`;
 }
+
+/** Tamanho máximo de uma descrição de item no Discord, com folga para o título do embed. */
+export const MAX_ITEM_DESCRIPTION = 3500;
+
+/**
+ * Descrição de um item da ficha: o texto simples de `htmlToText`, com negrito e itálico em
+ * Markdown e os links do Foundry, como @UUID[...]{Fascínio}, só com o nome.
+ */
+export function itemDescription(html: string | undefined, max = MAX_ITEM_DESCRIPTION): string {
+  if (!html) return '';
+  const marked = html
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, '$1')
+    .replace(/\[\[\/\w+\s+([^\]]*)\]\]/g, '$1')
+    .replace(/<\/?(strong|b)(\s[^>]*)?>/gi, '**')
+    .replace(/<\/?(em|i)(\s[^>]*)?>/gi, '*');
+  const text = htmlToText(marked)
+    .replace(/\*\*\s*\*\*/g, '')
+    .replace(/\n{3,}/g, '\n\n');
+  return truncate(text, max);
+}

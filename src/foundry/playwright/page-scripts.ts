@@ -26,7 +26,12 @@ interface FoundryActor extends FoundryDocument {
   ownership: Record<string, number>;
   system: unknown;
   items: {
-    contents: (FoundryDocument & { type: string; img?: string | null; system?: unknown })[];
+    contents: (FoundryDocument & {
+      type: string;
+      img?: string | null;
+      system?: unknown;
+      sort?: number;
+    })[];
   };
   update(changes: Record<string, unknown>): Promise<unknown>;
   getRollData(): Record<string, unknown>;
@@ -48,6 +53,9 @@ interface FoundrySheet {
   close(options?: { animate?: boolean }): Promise<unknown>;
   setPosition?(position: { left?: number; top?: number }): unknown;
   changeTab?(tab: string, group: string, options?: { force?: boolean }): void;
+  /** Abas da ficha no wod5e, por id; fichas como a Everest acrescentam outras. */
+  tabs?: Record<string, unknown>;
+  tabGroups?: Record<string, string | undefined>;
   _tabs?: { activate(tab: string): void }[];
 }
 
@@ -172,22 +180,28 @@ export function readActor(actorId: string): ActorData | NotFound {
   const actor = game?.actors.get(actorId);
   if (!actor) return { notFound: true };
 
-  const seen = new WeakSet<object>();
+  // só os objetos do caminho atual contam como laço: o wod5e põe os poderes dentro da ficha
+  // (disciplines.<id>.powers), e marcar tudo o que já foi visto esvaziava o item depois
+  const path = new WeakSet<object>();
   const copy = (value: unknown, depth: number): unknown => {
     if (value === null || typeof value !== 'object') {
       return typeof value === 'function' || typeof value === 'symbol' ? undefined : value;
     }
-    if (depth > 8 || seen.has(value)) return undefined;
-    seen.add(value);
-    if (value instanceof Set) return [...value].map((v) => copy(v, depth + 1));
-    if (Array.isArray(value)) return value.map((v) => copy(v, depth + 1));
-    const out: Record<string, unknown> = {};
-    for (const [key, v] of Object.entries(value)) {
-      if (key === 'parent' || key.startsWith('_')) continue;
-      const c = copy(v, depth + 1);
-      if (c !== undefined) out[key] = c;
+    if (depth > 8 || path.has(value)) return undefined;
+    path.add(value);
+    try {
+      if (value instanceof Set) return [...value].map((v) => copy(v, depth + 1));
+      if (Array.isArray(value)) return value.map((v) => copy(v, depth + 1));
+      const out: Record<string, unknown> = {};
+      for (const [key, v] of Object.entries(value)) {
+        if (key === 'parent' || key.startsWith('_')) continue;
+        const c = copy(v, depth + 1);
+        if (c !== undefined) out[key] = c;
+      }
+      return out;
+    } finally {
+      path.delete(value);
     }
-    return out;
   };
 
   const OWNER = 3;
@@ -206,14 +220,18 @@ export function readActor(actorId: string): ActorData | NotFound {
     ownerUserIds,
     system: (copy(actor.system, 0) ?? {}) as Record<string, unknown>,
     items: actor.items.contents.map((i) => {
-      // descrições em HTML pesam e o bot não as mostra
+      // a descrição vai à parte, cortada: imagens embutidas no HTML podem pesar muito
       const system = (copy(i.system, 0) ?? {}) as Record<string, unknown>;
+      const html = system.description;
       delete system.description;
+      const description = typeof html === 'string' ? html.slice(0, 20000) : '';
       return {
         id: i.id,
         name: i.name,
         type: i.type,
         ...(i.img ? { img: i.img } : {}),
+        ...(description ? { description } : {}),
+        ...(typeof i.sort === 'number' ? { sort: i.sort } : {}),
         system,
       };
     }),
@@ -366,7 +384,7 @@ export async function wod5eRollInPage(args: {
 export async function openSheetInPage(args: {
   actorId: string;
   tab?: string;
-}): Promise<{ elementId: string } | NotFound> {
+}): Promise<{ elementId: string; tabs: string[]; active?: string } | NotFound> {
   const { game } = globalThis as unknown as FoundryWindow;
   const sheet = game?.actors.get(args.actorId)?.sheet;
   if (!sheet) return { notFound: true };
@@ -380,9 +398,15 @@ export async function openSheetInPage(args: {
   while (!element() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  if (args.tab) {
-    if (sheet.changeTab) sheet.changeTab(args.tab, 'primary', { force: true });
-    else sheet._tabs?.[0]?.activate(args.tab);
+  const tabs = Object.keys(sheet.tabs ?? {});
+  // uma aba que esta ficha não tem fica de fora, e a ficha abre como sempre
+  if (args.tab && (tabs.length === 0 || tabs.includes(args.tab))) {
+    try {
+      if (sheet.changeTab) sheet.changeTab(args.tab, 'primary', { force: true });
+      else sheet._tabs?.[0]?.activate(args.tab);
+    } catch {
+      // segue com a aba que estiver aberta
+    }
   }
   sheet.setPosition?.({ left: 0, top: 0 });
   const root = element();
@@ -392,7 +416,8 @@ export async function openSheetInPage(args: {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   if (!root.id) root.id = `waystone-sheet-${args.actorId}`;
-  return { elementId: root.id };
+  const active = sheet.tabGroups?.primary;
+  return { elementId: root.id, tabs, ...(active ? { active } : {}) };
 }
 
 export async function closeSheetInPage(actorId: string): Promise<void> {

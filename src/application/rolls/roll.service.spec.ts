@@ -56,6 +56,17 @@ describe('RollService', () => {
     ).resolves.toBeDefined();
   });
 
+  it('recusa rerrolar com Força de Vontade em sistema que não a tem', async () => {
+    await expect(
+      service.reroll(setup.table, 'helena', ana, {
+        title: '1d20',
+        dice: { basic: [3], hunger: [], difficulty: 0, kind: 'pool', rerollable: true },
+        indices: [0],
+        mode: 'publicroll',
+      }),
+    ).rejects.toThrow(/não rerrola com Força de Vontade/);
+  });
+
   it('repete a última rolagem no mesmo modo', async () => {
     setup.threads.insert({
       tableId: setup.table.id,

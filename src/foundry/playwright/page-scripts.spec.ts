@@ -144,7 +144,9 @@ describe('scripts da página do Foundry', () => {
         sheet.element = element;
         setTimeout(() => (image.complete = true), 60);
       }),
-      changeTab: vi.fn(),
+      tabs: { session: {}, stats: {}, disciplines: {} },
+      tabGroups: { primary: 'session' } as Record<string, string>,
+      changeTab: vi.fn((tab: string) => (sheet.tabGroups.primary = tab)),
       setPosition: vi.fn(),
       close: vi.fn(() => Promise.resolve()),
     };
@@ -152,10 +154,19 @@ describe('scripts da página do Foundry', () => {
 
     await expect(openSheetInPage({ actorId: 'helena', tab: 'disciplines' })).resolves.toEqual({
       elementId: 'VampireActorSheet-lucia',
+      tabs: ['session', 'stats', 'disciplines'],
+      active: 'disciplines',
     });
     expect(sheet.changeTab).toHaveBeenCalledWith('disciplines', 'primary', { force: true });
     expect(sheet.setPosition).toHaveBeenCalledWith({ left: 0, top: 0 });
     expect(image.complete).toBe(true);
+
+    // aba que esta ficha não tem: abre como sempre, sem erro
+    sheet.changeTab.mockClear();
+    await expect(openSheetInPage({ actorId: 'helena', tab: 'advancement' })).resolves.toMatchObject(
+      { active: 'disciplines' },
+    );
+    expect(sheet.changeTab).not.toHaveBeenCalled();
 
     await closeSheetInPage('helena');
     expect(sheet.close).toHaveBeenCalledWith({ animate: false });
@@ -203,6 +214,21 @@ describe('scripts da página do Foundry', () => {
       items: [{ id: 'i1', name: 'Espada', type: 'weapon', system: {} }],
     });
     expect(readActor('nada')).toEqual({ notFound: true });
+  });
+
+  it('copia o item mesmo quando a ficha já aponta para ele, como os poderes do wod5e', () => {
+    const power = { discipline: 'oblivion', level: 1 };
+    const helena = world.helena as unknown as {
+      system: Record<string, unknown>;
+      items: { contents: Record<string, unknown>[] };
+    };
+    helena.system = { disciplines: { oblivion: { value: 4, powers: [{ system: power }] } } };
+    helena.items.contents = [{ id: 'p1', name: 'Touch of Oblivion', type: 'power', system: power }];
+
+    expect(readActor('helena')).toMatchObject({
+      system: { disciplines: { oblivion: { powers: [{ system: power }] } } },
+      items: [{ id: 'p1', type: 'power', system: power }],
+    });
   });
 
   it('considera dono todo jogador quando o padrão é Proprietário', () => {

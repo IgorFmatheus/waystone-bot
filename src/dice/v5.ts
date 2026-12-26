@@ -49,9 +49,17 @@ export function splitPool(pool: number, hunger: number): { basic: number; hunger
 
 /** "3 sucessos · dificuldade 2: sucesso por 1 · crítico confuso" */
 export function outcomeText(outcome: V5Outcome): string {
-  const parts = [
-    `${String(outcome.successes)} ${outcome.successes === 1 ? 'sucesso' : 'sucessos'}`,
-  ];
+  return [successCount(outcome.successes), ...outcomeDetails(outcome)].join(' · ');
+}
+
+/** "1 sucesso", "3 sucessos" */
+export function successCount(successes: number): string {
+  return `${String(successes)} ${successes === 1 ? 'sucesso' : 'sucessos'}`;
+}
+
+/** O que acompanha os sucessos: resultado contra a dificuldade, crítico e falha bestial. */
+export function outcomeDetails(outcome: V5Outcome): string[] {
+  const parts: string[] = [];
   if (outcome.difficulty > 0) {
     const result = outcome.success
       ? `sucesso por ${String(outcome.margin)}`
@@ -63,7 +71,7 @@ export function outcomeText(outcome: V5Outcome): string {
   if (outcome.bestial && outcome.difficulty > 0) parts.push('falha bestial');
   else if (outcome.totalFailure) parts.push(outcome.hungerOne ? 'falha bestial' : 'falha total');
   else if (outcome.hungerOne && outcome.difficulty === 0) parts.push('1 na Fome');
-  return parts.join(' · ');
+  return parts;
 }
 
 /** Trilha de Vitalidade ou Força de Vontade, com caixas de dano superficial e agravado. */
@@ -112,6 +120,9 @@ export function remaining(track: DamageTrack): number {
 
 /** Nível máximo de poder cujo Teste de sangue é rerrolado, pela Potência do Sangue (0 a 10). */
 export const ROUSE_REROLL_LEVEL = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5] as const;
+
+/** Dados que o Blood Surge soma, pela Potência do Sangue (0 a 10). */
+export const BLOOD_SURGE = [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] as const;
 
 /** Quanto dano superficial um Teste de sangue cura, pela Potência do Sangue (0 a 10). */
 export const MEND_AMOUNT = [1, 1, 2, 2, 3, 3, 3, 3, 4, 4, 5] as const;

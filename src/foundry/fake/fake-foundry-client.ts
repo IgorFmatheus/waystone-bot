@@ -13,6 +13,7 @@ import {
   type FoundryUser,
   type RollCommand,
   type RollResult,
+  type SheetCapture,
   type SystemRollCommand,
   type WorldStatus,
 } from '../foundry-client.js';
@@ -177,10 +178,14 @@ export class FakeFoundryClient implements FoundryClient {
     this.events.next({ type: 'actorUpdated', actorId, userId: FAKE_BOT_USER_ID });
   }
 
-  sheetImage(actorId: string, tab?: string): Promise<Buffer> {
+  sheetImage(actorId: string, tab?: string): Promise<SheetCapture> {
     try {
       const actor = this.findActor(actorId);
-      return Promise.resolve(placeholderPng(`${actor.id}/${tab ?? ''}`));
+      return Promise.resolve({
+        png: placeholderPng(`${actor.id}/${tab ?? ''}`),
+        tabs: [],
+        ...(tab ? { active: tab } : {}),
+      });
     } catch (error) {
       return Promise.reject(error as Error);
     }

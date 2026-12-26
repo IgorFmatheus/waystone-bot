@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Client, type EmbedBuilder, type Guild } from 'discord.js';
+import { Client, type Guild } from 'discord.js';
 import { Once } from 'necord';
 import { chatTargets, type ChatTarget } from '../../application/chat/chat-routing.js';
 import { CharacterService } from '../../application/characters/character.service.js';
@@ -10,7 +10,7 @@ import { CharacterThreadsRepository } from '../../persistence/character-threads.
 import { MirroredMessagesRepository } from '../../persistence/mirrored-messages.repository.js';
 import type { TableRow } from '../../persistence/schema.js';
 import { TablesRepository } from '../../persistence/tables.repository.js';
-import { chatEmbed } from './chat.render.js';
+import { chatCard, type ChatCard } from './chat.render.js';
 
 interface Destination {
   table: TableRow;
@@ -62,12 +62,12 @@ export class ChatMirrorService {
     const users = await this.foundry.client(instanceId).listUsers();
     const channelIds = this.channelIds(table, chatTargets(message, users));
     if (channelIds.length === 0) return;
-    const embed = this.embed(table, message);
+    const card = this.card(table, message);
     for (const channelId of channelIds) {
       await this.channels.run(channelId, async () => {
         const channel = await guild.channels.fetch(channelId).catch(() => null);
         if (!channel?.isSendable()) return;
-        const sent = await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+        const sent = await channel.send({ ...card, allowedMentions: { parse: [] } });
         this.mirrored.insert({
           tableId: table.id,
           foundryMessageId: message.id,
@@ -84,14 +84,16 @@ export class ChatMirrorService {
     const { table, guild } = destination;
     const copies = this.mirrored.listByFoundryMessage(table.id, message.id);
     if (copies.length === 0) return;
-    const embed = this.embed(table, message);
+    const card = this.card(table, message);
     for (const copy of copies) {
       await this.channels.run(copy.channelId, async () => {
         const channel = await guild.channels.fetch(copy.channelId).catch(() => null);
         if (channel?.isTextBased()) {
-          await channel.messages.edit(copy.discordMessageId, { embeds: [embed] }).catch(() => {
-            // a cópia foi apagada no Discord; nada a editar
-          });
+          await channel.messages
+            .edit(copy.discordMessageId, { ...card, attachments: [] })
+            .catch(() => {
+              // a cópia foi apagada no Discord; nada a editar
+            });
         }
       });
     }
@@ -137,7 +139,7 @@ export class ChatMirrorService {
     });
   }
 
-  private embed(table: TableRow, message: ChatMessageData): EmbedBuilder {
-    return chatEmbed(this.characters.adapter(table).describeChatMessage(message), message.mode);
+  private card(table: TableRow, message: ChatMessageData): ChatCard {
+    return chatCard(this.characters.adapter(table).describeChatMessage(message), message.mode);
   }
 }
