@@ -38,6 +38,16 @@ export class CharacterThreadsRepository {
   }
 
   /** Tópicos de um personagem em todas as mesas ativas de uma instância. */
+  /** Tópicos das mesas ativas de uma instância, para reescrever os painéis ao reconectar. */
+  listByInstance(instanceId: string): { thread: CharacterThreadRow; table: TableRow }[] {
+    return this.database.db
+      .select({ thread: characterThreads, table: tables })
+      .from(characterThreads)
+      .innerJoin(tables, eq(characterThreads.tableId, tables.id))
+      .where(and(eq(tables.instanceId, instanceId), eq(tables.status, 'active')))
+      .all();
+  }
+
   listByInstanceActor(
     instanceId: string,
     actorId: string,
