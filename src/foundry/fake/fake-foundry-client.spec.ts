@@ -1,7 +1,8 @@
 import { firstValueFrom, take, toArray } from 'rxjs';
 import { describe, expect, it } from 'vitest';
-import { ActorNotFoundError } from '../foundry-client.js';
+import { ActorNotFoundError, type FoundryEvent } from '../foundry-client.js';
 import { FakeFoundryClient } from './fake-foundry-client.js';
+import { vampireWorld } from './sample-world.js';
 
 describe('FakeFoundryClient', () => {
   it('informa o mundo e o sistema simulados', async () => {
@@ -84,5 +85,39 @@ describe('FakeFoundryClient', () => {
       characterId: 'helena',
     });
     expect(users.filter((u) => u.isGM).map((u) => u.id)).toEqual(['gamemaster']);
+  });
+});
+
+describe('FakeFoundryClient no mundo de Vampiro', () => {
+  it('rola paradas de d10 e sobe a Fome nos Testes de sangue que falham', async () => {
+    const client = new FakeFoundryClient(vampireWorld(), () => 3);
+    const messages: FoundryEvent[] = [];
+    client.events$.subscribe((e) => messages.push(e));
+
+    const result = await client.systemRoll({
+      system: 'wod5e',
+      actorId: 'lucia',
+      mode: 'publicroll',
+      title: 'Teste de sangue',
+      basicDice: 0,
+      hungerDice: 1,
+      difficulty: 0,
+      increaseHunger: true,
+    });
+
+    expect(result).toMatchObject({ formula: '1dgcs>5', total: 0 });
+    expect((await client.getActor('lucia')).system).toMatchObject({ hunger: { value: 3 } });
+    expect(messages.map((m) => m.type)).toEqual(['chatMessage', 'actorUpdated']);
+    await expect(
+      new FakeFoundryClient().systemRoll({
+        system: 'wod5e',
+        actorId: 'helena',
+        mode: 'publicroll',
+        title: 'X',
+        basicDice: 1,
+        hungerDice: 0,
+        difficulty: 0,
+      }),
+    ).rejects.toThrow(/não oferece/);
   });
 });

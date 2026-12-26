@@ -27,6 +27,8 @@ export interface ItemData {
   name: string;
   type: string;
   img?: string;
+  /** Dados do item no sistema, sem a descrição, como nível e custo de um poder. */
+  system?: Record<string, unknown>;
 }
 
 /** Dados de um ator, como o Foundry os entrega. */
@@ -52,10 +54,35 @@ export interface RollCommand {
   flavor?: string;
 }
 
+/**
+ * Parada de dados de World of Darkness 5e, rolada pela API do sistema para que o Foundry
+ * aplique as próprias regras, como a Fome que sobe num Teste de sangue.
+ */
+export interface Wod5eRollCommand {
+  system: 'wod5e';
+  actorId: string;
+  mode: RollMode;
+  /** Título do cartão no chat, como "Força + Briga". */
+  title: string;
+  basicDice: number;
+  hungerDice: number;
+  /** 0 quando não informada. */
+  difficulty: number;
+  /** Teste de sangue: cada dado de Fome que falha aumenta a Fome. */
+  increaseHunger?: boolean;
+  /** Rola os dados de Fome duas vezes e fica com o melhor, pela Potência do Sangue. */
+  rerollHunger?: boolean;
+}
+
+/** Rolagem pelas regras de um sistema; cada sistema com API própria entra nesta união. */
+export type SystemRollCommand = Wod5eRollCommand;
+
 export interface RollResult {
   formula: string;
   total: number;
   dice: DiceRoll[];
+  /** Resultado nas palavras do sistema, como "3 sucessos · crítico confuso". */
+  summary?: string;
   /** Mensagem criada no chat do Foundry, para não duplicar no Discord. */
   chatMessageId?: string;
 }
@@ -68,6 +95,8 @@ export interface ChatRollData {
   formula: string;
   total: number;
   dice: DiceRoll[];
+  /** Dificuldade guardada pelo sistema na rolagem, como em World of Darkness. */
+  difficulty?: number;
 }
 
 /** Mensagem do chat do Foundry, já com o modo de rolagem deduzido dos destinatários. */
@@ -122,6 +151,15 @@ export class WorldOfflineError extends UserError {
   }
 }
 
+/** O mundo não tem o sistema, ou a API dele, que a rolagem pede. */
+export class SystemRollUnavailableError extends UserError {
+  override name = 'SystemRollUnavailableError';
+
+  constructor(system: string) {
+    super(`Este mundo não oferece as rolagens do sistema ${system}. Avise o mestre.`);
+  }
+}
+
 export class ActorNotFoundError extends UserError {
   override name = 'ActorNotFoundError';
 
@@ -141,6 +179,8 @@ export interface FoundryClient {
    */
   getTrackedAttributes(actorType: string): Promise<string[]>;
   roll(req: RollCommand): Promise<RollResult>;
+  /** Rolagem pela API do sistema do mundo; falha se o sistema não for o do comando. */
+  systemRoll(req: SystemRollCommand): Promise<RollResult>;
   updateActor(actorId: string, changes: ActorChanges): Promise<void>;
   readonly events$: Observable<FoundryEvent>;
 }

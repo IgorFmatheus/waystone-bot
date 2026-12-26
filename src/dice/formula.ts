@@ -44,7 +44,7 @@ export interface FormulaResult {
 /** Devolve um inteiro de 1 até `faces`. */
 export type Rng = (faces: number) => number;
 
-const secureRng: Rng = (faces) => randomInt(1, faces + 1);
+export const secureRng: Rng = (faces) => randomInt(1, faces + 1);
 
 /**
  * Valida uma fórmula no formato aceito pelo Foundry, restrita a dados (`2d6`, `4d6kh3`,

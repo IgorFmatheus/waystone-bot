@@ -51,3 +51,95 @@ export function sampleWorld(): FakeWorld {
     ],
   };
 }
+
+const dots = (values: Record<string, number>) =>
+  Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }]));
+
+/**
+ * Mundo de Vampiro: A Máscara no formato do sistema wod5e, para desenvolver o adaptador
+ * sem um Foundry. Ana joga com Lúcia, uma Toreador; Bruno, com Marcos, um carniçal.
+ */
+export function vampireWorld(): FakeWorld {
+  const attributes = dots({
+    strength: 2,
+    dexterity: 3,
+    stamina: 2,
+    charisma: 4,
+    manipulation: 3,
+    composure: 3,
+    intelligence: 2,
+    wits: 3,
+    resolve: 2,
+  });
+  return {
+    worldId: 'noites-de-sao-paulo',
+    worldTitle: 'Noites de São Paulo',
+    systemId: 'wod5e',
+    trackedAttributes: {},
+    users: [
+      { id: 'gamemaster', name: 'Mestre', isGM: true },
+      { id: 'user-ana', name: 'Ana', isGM: false, characterId: 'lucia' },
+      { id: 'user-bruno', name: 'Bruno', isGM: false, characterId: 'marcos' },
+    ],
+    actors: [
+      {
+        id: 'lucia',
+        name: 'Lúcia',
+        type: 'vampire',
+        ownerUserIds: ['user-ana'],
+        system: {
+          gamesystem: 'vampire',
+          hunger: { value: 2, max: 5 },
+          health: { max: 5, superficial: 1, aggravated: 0, value: 4 },
+          willpower: { max: 6, superficial: 0, aggravated: 0, value: 6 },
+          humanity: { value: 7, stains: 1 },
+          blood: { potency: 1, generation: '12' },
+          attributes,
+          skills: dots({ athletics: 1, brawl: 1, etiquette: 2, insight: 2, persuasion: 3 }),
+          disciplines: dots({ auspex: 2, presence: 3, celerity: 1 }),
+        },
+        items: [
+          {
+            id: 'lucia-fascinio',
+            name: 'Fascínio',
+            type: 'power',
+            system: { discipline: 'presence', level: 1, cost: 0, dicepool: {} },
+          },
+          {
+            id: 'lucia-olhar',
+            name: 'Olhar Aterrorizante',
+            type: 'power',
+            system: {
+              discipline: 'presence',
+              level: 2,
+              cost: 1,
+              dicepool: {
+                a: { path: 'attributes.charisma' },
+                b: { path: 'disciplines.presence' },
+              },
+            },
+          },
+          { id: 'lucia-celular', name: 'Celular', type: 'gear', system: {} },
+        ],
+      },
+      {
+        id: 'marcos',
+        name: 'Marcos',
+        type: 'ghoul',
+        ownerUserIds: ['user-bruno'],
+        system: {
+          gamesystem: 'vampire',
+          hunger: { value: 0, max: 5 },
+          health: { max: 7, superficial: 0, aggravated: 0, value: 7 },
+          willpower: { max: 4, superficial: 1, aggravated: 0, value: 3 },
+          humanity: { value: 6, stains: 0 },
+          blood: { potency: 0, generation: '' },
+          attributes,
+          skills: dots({ drive: 3, firearms: 2, brawl: 2 }),
+          disciplines: dots({ potence: 1 }),
+        },
+        items: [],
+      },
+    ],
+  };
+}

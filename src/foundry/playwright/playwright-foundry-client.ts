@@ -3,6 +3,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { Subject } from 'rxjs';
 import {
   ActorNotFoundError,
+  SystemRollUnavailableError,
   WorldOfflineError,
   type ActorChanges,
   type ActorData,
@@ -11,6 +12,7 @@ import {
   type FoundryUser,
   type RollCommand,
   type RollResult,
+  type SystemRollCommand,
   type WorldStatus,
 } from '../foundry-client.js';
 import {
@@ -22,6 +24,7 @@ import {
   readUsers,
   rollInPage,
   updateActorInPage,
+  wod5eRollInPage,
   type PageEvent,
 } from './page-scripts.js';
 
@@ -172,6 +175,24 @@ export class PlaywrightFoundryClient implements FoundryClient {
       }),
     );
     if ('notFound' in result) throw new ActorNotFoundError(req.actorId);
+    return result;
+  }
+
+  async systemRoll(req: SystemRollCommand): Promise<RollResult> {
+    const result = await this.call((page) =>
+      page.evaluate(wod5eRollInPage, {
+        actorId: req.actorId,
+        mode: req.mode,
+        title: req.title,
+        basicDice: req.basicDice,
+        hungerDice: req.hungerDice,
+        difficulty: req.difficulty,
+        increaseHunger: req.increaseHunger ?? false,
+        rerollHunger: req.rerollHunger ?? false,
+      }),
+    );
+    if ('notFound' in result) throw new ActorNotFoundError(req.actorId);
+    if ('unsupported' in result) throw new SystemRollUnavailableError(req.system);
     return result;
   }
 

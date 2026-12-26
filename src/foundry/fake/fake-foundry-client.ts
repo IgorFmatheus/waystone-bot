@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Subject } from 'rxjs';
-import { rollFormula, type Rng } from '../../dice/formula.js';
+import { rollFormula, secureRng, type Rng } from '../../dice/formula.js';
+import { v5Outcome } from '../../dice/v5.js';
 import {
   ActorNotFoundError,
+  SystemRollUnavailableError,
   WorldOfflineError,
   type ActorChanges,
   type ActorData,
@@ -11,6 +13,7 @@ import {
   type FoundryUser,
   type RollCommand,
   type RollResult,
+  type SystemRollCommand,
   type WorldStatus,
 } from '../foundry-client.js';
 import { sampleWorld, type FakeWorld } from './sample-world.js';
@@ -85,6 +88,72 @@ export class FakeFoundryClient implements FoundryClient {
       },
     });
     return { ...result, chatMessageId };
+  }
+
+  /**
+   * Simula a API do wod5e: rola d10, conta sucessos e críticos e, num Teste de sangue, sobe
+   * a Fome a cada dado de Fome que falha, como o sistema faz.
+   */
+  async systemRoll(req: SystemRollCommand): Promise<RollResult> {
+    const actor = this.findActor(req.actorId);
+    if (this.world.systemId !== req.system) throw new SystemRollUnavailableError(req.system);
+    const rng = this.rng ?? secureRng;
+    const basic = Array.from({ length: req.basicDice }, () => rng(10));
+    const hungerRolls = Array.from({ length: req.hungerDice }, () =>
+      req.rerollHunger ? [rng(10), rng(10)] : [rng(10)],
+    );
+    const hunger = hungerRolls.map((pair) => Math.max(...pair));
+    const outcome = v5Outcome(basic, hunger, req.difficulty);
+    const dice = [
+      {
+        notation: `${String(req.basicDice)}dvcs>5`,
+        results: basic.map((value) => ({ value, kept: true })),
+      },
+      {
+        notation: `${String(req.hungerDice)}dgcs>5`,
+        results: hungerRolls.flatMap((pair) => {
+          const best = Math.max(...pair);
+          let keptOne = false;
+          return pair.map((value) => {
+            const kept = !keptOne && value === best;
+            if (kept) keptOne = true;
+            return { value, kept };
+          });
+        }),
+      },
+    ].filter((d) => d.results.length > 0);
+    const formula = dice.map((d) => d.notation).join(' + ');
+    const chatMessageId = randomUUID();
+    this.events.next({
+      type: 'chatMessage',
+      message: {
+        id: chatMessageId,
+        authorId: FAKE_BOT_USER_ID,
+        speakerActorId: req.actorId,
+        speakerAlias: actor.name,
+        mode: req.mode,
+        whisper: req.mode === 'publicroll' ? [] : ['gamemaster'],
+        flavor: req.title,
+        content: '',
+        rolls: [{ formula, total: outcome.successes, dice, difficulty: req.difficulty }],
+        fromBot: true,
+      },
+    });
+    if (req.increaseHunger) {
+      const failures = hunger.filter((v) => v < 6).length;
+      const track = actor.system.hunger as { value: number; max: number } | undefined;
+      if (failures > 0 && track) {
+        await this.updateActor(req.actorId, {
+          'system.hunger.value': Math.min(track.value + failures, track.max),
+        });
+      }
+    }
+    return {
+      formula,
+      total: outcome.successes,
+      dice,
+      chatMessageId,
+    };
   }
 
   async updateActor(actorId: string, changes: ActorChanges): Promise<void> {

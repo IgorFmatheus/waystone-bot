@@ -6,6 +6,8 @@ export const envSchema = z.object({
   DISCORD_TOKEN: z.string().min(1, 'defina o token do bot no .env'),
   DISCORD_DEV_GUILD_ID: z.preprocess(emptyToUndefined, z.string().optional()),
   FOUNDRY_CLIENT: z.enum(['fake', 'playwright']).default('fake'),
+  /** Mundo do Foundry simulado: o genérico ou um de Vampiro, no formato do wod5e. */
+  FAKE_WORLD: z.enum(['generic', 'vampire']).default('generic'),
   INSTANCES_FILE: z.string().default('./instances.yaml'),
   /** Pasta com perfis de sistema em JSON, além dos que vêm com o bot. */
   PROFILES_DIR: z.preprocess(emptyToUndefined, z.string().optional()),
