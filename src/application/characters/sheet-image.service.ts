@@ -38,11 +38,17 @@ export class SheetImageService {
       throw new UserError('Este sistema não mostra a ficha do Foundry.');
     }
     const actor = await this.characters.assertCanView(table, actorId, who.userId, who.isGm);
-    const tabs = adapter.sheetTabs();
-    const tab = tabId ? tabs.find((t) => t.id === tabId) : tabs[0];
-    if (tabId && !tab) throw new UserError('Esta aba não existe na ficha.');
+    // só as abas que o adaptador libera: anotações e configurações nunca viram print
+    const offered = adapter.sheetTabs();
+    if (tabId && !offered.some((t) => t.id === tabId)) {
+      throw new UserError('Esta aba não existe na ficha.');
+    }
     const client = this.foundry.client(table.instanceId);
-    const png = await this.queue.run(table.instanceId, () => client.sheetImage(actorId, tab?.id));
-    return { actorName: actor.name, png, tabs, ...(tab ? { tab } : {}) };
+    const capture = await this.queue.run(table.instanceId, () => client.sheetImage(actorId, tabId));
+    // a ficha diz quais abas tem: a Everest, por exemplo, acrescenta Em sessão e Evolução
+    const tabs =
+      capture.tabs.length > 0 ? offered.filter((t) => capture.tabs.includes(t.id)) : offered;
+    const tab = tabs.find((t) => t.id === capture.active);
+    return { actorName: actor.name, png: capture.png, tabs, ...(tab ? { tab } : {}) };
   }
 }

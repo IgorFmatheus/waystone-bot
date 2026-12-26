@@ -35,16 +35,7 @@ import type {
   SheetView,
   SystemAction,
 } from '../core/system-adapter.js';
-import {
-  ACTOR_TYPES,
-  ATTRIBUTE_COLUMNS,
-  ATTRIBUTES,
-  DISCIPLINES,
-  dots,
-  fallbackLabel,
-  SKILL_COLUMNS,
-  SKILLS,
-} from './labels.js';
+import { ACTOR_TYPES, ATTRIBUTES, DISCIPLINES, dots, fallbackLabel, SKILLS } from './labels.js';
 
 const GROUPS = {
   a: { path: 'attributes', labels: ATTRIBUTES },
@@ -54,17 +45,22 @@ const GROUPS = {
 
 type Group = keyof typeof GROUPS;
 
+/** Vinho da ficha Everest, a cor de destaque do painel. */
+const ACCENT = 0xa53851;
+
 const TRACKS = { health: 'Vitalidade', willpower: 'Força de Vontade' } as const;
 
-/** Itens que já aparecem na linha sob o nome ou nas Disciplinas, e não na lista de itens. */
-const HEADER_ITEMS = new Set(['power', 'clan', 'predatorType']);
+/** Itens que o painel mostra à parte (clã, poderes, rolagens salvas), e não na lista de itens. */
+const HEADER_ITEMS = new Set(['power', 'clan', 'predatorType', 'customRoll']);
 
 const SHEET_TABS: SheetTab[] = [
+  { id: 'session', label: 'Em sessão' },
   { id: 'stats', label: 'Atributos' },
   { id: 'disciplines', label: 'Disciplinas' },
   { id: 'blood', label: 'Sangue' },
   { id: 'features', label: 'Vantagens' },
   { id: 'equipment', label: 'Equipamento' },
+  { id: 'advancement', label: 'Evolução' },
 ];
 
 /**
@@ -87,12 +83,12 @@ export class VampireAdapter extends GenericAdapter {
 
   override async getSheet(actorId: string): Promise<SheetView> {
     const actor = await this.foundry.getActor(actorId);
-    const tagline = subtitle(actor);
     return {
       actorId: actor.id,
       name: actor.name,
       ...(actor.img ? { img: actor.img } : {}),
-      ...(tagline ? { subtitle: tagline } : {}),
+      subtitle: subtitle(actor),
+      color: ACCENT,
       resources: this.trackResources(actor),
       overview: overview(actor),
       sections: [
@@ -119,7 +115,10 @@ export class VampireAdapter extends GenericAdapter {
 
   override async listRolls(actorId: string): Promise<RollOption[]> {
     const actor = await this.foundry.getActor(actorId);
-    const rolls: RollOption[] = [];
+    const rolls: RollOption[] = savedRolls(actor).map((roll) => ({
+      id: `saved.${roll.id}`,
+      label: roll.name,
+    }));
     if (hasHunger(actor)) {
       rolls.push({ id: 'rouse', label: 'Teste de sangue' });
       rolls.push({ id: 'mend', label: 'Curar com sangue' });
@@ -151,6 +150,10 @@ export class VampireAdapter extends GenericAdapter {
     if (req.rollId === 'rouse') return this.rouse(actor, 1, false, 'Teste de sangue', req.mode);
     if (req.rollId === 'mend') return this.mend(actor, req.mode);
     if (req.rollId === 'remorse') return this.remorse(actor, req.mode);
+    if (req.rollId.startsWith('saved.')) {
+      const saved = savedRolls(actor).find((r) => `saved.${r.id}` === req.rollId);
+      if (saved) return this.rollSaved(actor, saved, req.mode);
+    }
     if (req.rollId.startsWith('power.')) {
       const power = powers(actor).find((p) => `power.${p.id}` === req.rollId);
       if (power) return this.usePower(actor, power, req.mode);
@@ -233,15 +236,6 @@ export class VampireAdapter extends GenericAdapter {
   private trackResources(actor: ActorData): SheetResource[] {
     const system = actor.system;
     const resources: SheetResource[] = [];
-    if (hasHunger(actor)) {
-      resources.push({
-        key: 'hunger',
-        label: 'Fome',
-        value: num(system, 'hunger.value'),
-        max: num(system, 'hunger.max', 5),
-        track: { lead: num(system, 'hunger.value') },
-      });
-    }
     for (const key of ['health', 'willpower'] as const) {
       const track = readTrack(system, key);
       resources.push({
@@ -251,6 +245,15 @@ export class VampireAdapter extends GenericAdapter {
         max: track.max,
         detail: `${String(track.superficial)} superficial, ${String(track.aggravated)} agravado`,
         track: { half: track.superficial, tail: track.aggravated },
+      });
+    }
+    if (hasHunger(actor)) {
+      resources.push({
+        key: 'hunger',
+        label: 'Fome',
+        value: num(system, 'hunger.value'),
+        max: num(system, 'hunger.max', 5),
+        track: { lead: num(system, 'hunger.value') },
       });
     }
     const stains = num(system, 'humanity.stains');
@@ -283,6 +286,22 @@ export class VampireAdapter extends GenericAdapter {
       difficulty: pool.difficulty,
     });
     return decorate(result, pool.difficulty);
+  }
+
+  /** Rolagem salva na ficha: as características dela, mais o modificador, com Fome. */
+  private async rollSaved(actor: ActorData, roll: ItemData, mode: RollMode): Promise<RollResult> {
+    const pool = savedPool(actor, roll);
+    const dice = splitPool(pool.size, hasHunger(actor) ? num(actor.system, 'hunger.value') : 0);
+    const result = await this.foundry.systemRoll({
+      system: 'wod5e',
+      actorId: actor.id,
+      mode,
+      title: roll.name,
+      basicDice: dice.basic,
+      hungerDice: dice.hunger,
+      difficulty: 0,
+    });
+    return decorate(result, 0);
   }
 
   /** Teste de sangue: cada dado de Fome que falha sobe a Fome em 1, pelo próprio sistema. */
@@ -421,76 +440,128 @@ function num(system: Record<string, unknown>, path: string, fallback = 0): numbe
   return typeof node === 'number' && Number.isFinite(node) ? node : fallback;
 }
 
-function str(system: Record<string, unknown>, path: string): string {
-  let node: unknown = system;
-  for (const key of path.split('.')) {
-    if (typeof node !== 'object' || node === null) return '';
-    node = (node as Record<string, unknown>)[key];
-  }
-  return typeof node === 'string' ? node.trim() : '';
-}
-
-/** "Vampiro · Toreador · 12ª geração · Predador: Sereia · Galerista" */
-function subtitle(actor: ActorData): string | undefined {
-  const parts: string[] = [];
-  const type = ACTOR_TYPES[actor.type];
-  if (type) parts.push(type);
+/**
+ * Linha sob o nome, como o cabeçalho da ficha Everest: o clã e o XP disponível, como
+ * "Toreador · 35 XP disponível". Carniçais e mortais mostram o tipo no lugar do clã.
+ */
+function subtitle(actor: ActorData): string {
   const clan = actor.items.find((i) => i.type === 'clan')?.name;
-  if (clan) parts.push(clan);
-  const generation =
-    str(actor.system, 'headers.generation') || str(actor.system, 'blood.generation');
-  if (generation) {
-    parts.push(/^\d+$/.test(generation) ? `${generation}ª geração` : `Geração ${generation}`);
-  }
-  const predator = actor.items.find((i) => i.type === 'predatorType')?.name;
-  if (predator) parts.push(`Predador: ${predator}`);
-  const concept = str(actor.system, 'headers.concept');
-  if (concept) parts.push(concept);
-  return parts.length > 0 ? parts.join(' · ') : undefined;
+  const who =
+    actor.type === 'vampire' ? (clan ?? 'Clã não definido') : (ACTOR_TYPES[actor.type] ?? clan);
+  const xp = `${String(availableXP(actor.system))} XP disponível`;
+  return who ? `${who} · ${xp}` : xp;
 }
 
-/** O resumo do painel, como a ficha da V5: atributos e habilidades em três colunas. */
+/** XP disponível como a ficha Everest calcula: o campo antigo somado aos lançamentos. */
+export function availableXP(system: Record<string, unknown>): number {
+  const integer = (value: unknown) =>
+    typeof value === 'number' || typeof value === 'string'
+      ? Number.parseInt(String(value), 10) || 0
+      : 0;
+  const legacy = integer((system.exp as { value?: unknown } | undefined)?.value);
+  const entries = Array.isArray(system.experiences) ? (system.experiences as unknown[]) : [];
+  return entries.reduce<number>(
+    (sum, entry) => sum + integer((entry as { value?: unknown } | null)?.value),
+    legacy,
+  );
+}
+
+/** Rolagens salvas na ficha (itens `customRoll`), na ordem que a ficha Everest guarda. */
+function savedRolls(actor: ActorData): ItemData[] {
+  return actor.items
+    .filter((i) => i.type === 'customRoll')
+    .sort(
+      (a, b) =>
+        (a.sort ?? 0) - (b.sort ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+    );
+}
+
+const PATH_GROUPS: Record<string, Group> = { attributes: 'a', skills: 's', disciplines: 'd' };
+
+/** "attributes.dexterity" vira o nome e o valor da característica na ficha. */
+function pathTrait(actor: ActorData, path: string): PoolTrait | undefined {
+  const [category = '', id = ''] = path.split('.');
+  const group = PATH_GROUPS[category];
+  return group ? traits(actor, group).find((t) => t.key === `${group}_${id}`) : undefined;
+}
+
+/** Os dados de uma rolagem salva: características somadas ao modificador. */
+function savedPool(actor: ActorData, roll: ItemData): { label: string; size: number } {
+  const picked = poolPaths(roll).map((path) => pathTrait(actor, path));
+  const modifier = num(roll.system ?? {}, 'modifier');
+  const size = picked.reduce((sum, t) => sum + (t?.value ?? 0), 0) + modifier;
+  const names = poolPaths(roll).map((path, i) => picked[i]?.label ?? path);
+  const extra = modifier === 0 ? '' : ` ${modifier > 0 ? '+' : '−'} ${String(Math.abs(modifier))}`;
+  return { label: `${names.join(' + ')}${extra}`, size: Math.max(size, 0) };
+}
+
+/** Linhas até caber no campo do Discord, com o que sobrou contado no fim. */
+function fit(lines: string[], limit = 1000): string {
+  const out: string[] = [];
+  let used = 0;
+  for (const [i, line] of lines.entries()) {
+    const rest = lines.length - i;
+    if (used + line.length + 1 > limit - 20) {
+      out.push(`… e mais ${String(rest)}`);
+      break;
+    }
+    out.push(line);
+    used += line.length + 1;
+  }
+  return out.join('\n');
+}
+
+/**
+ * O resumo do painel, como a aba Em sessão da ficha Everest: rolagens salvas, poderes de
+ * disciplina e as características em três colunas, com o valor de cada uma.
+ */
 function overview(actor: ActorData): SheetBlock[] {
-  const attributes = traits(actor, 'a');
-  const skills = traits(actor, 's').filter((t) => t.value > 0);
-  const known = new Set<string>(SKILL_COLUMNS.flatMap((c) => c.keys.map((k) => `s_${k}`)));
-  const line = (t: PoolTrait) => `${t.label} ${dots(t.value)}`;
-  const column = (list: PoolTrait[]) => (list.length > 0 ? list.map(line).join('\n') : '—');
-  const blocks: SheetBlock[] = [
-    ...ATTRIBUTE_COLUMNS.map((c) => ({
-      label: `Atributos ${c.label.toLowerCase()}`,
-      text: column(
-        attributes.filter((t) => (c.keys as readonly string[]).includes(t.key.slice(2))),
-      ),
-      inline: true,
-    })),
-    ...SKILL_COLUMNS.map((c, i) => ({
-      label: `Habilidades ${c.label.toLowerCase()}`,
-      text: column(
-        skills.filter(
-          (t) =>
-            (c.keys as readonly string[]).includes(t.key.slice(2)) ||
-            // habilidades criadas pelo mestre entram na última coluna
-            (i === SKILL_COLUMNS.length - 1 && !known.has(t.key)),
-        ),
-      ),
-      inline: true,
-    })),
-  ];
-  const disciplines = traits(actor, 'd').filter((t) => t.value > 0);
-  if (disciplines.length > 0) {
+  const blocks: SheetBlock[] = [];
+  const saved = savedRolls(actor);
+  if (saved.length > 0) {
     blocks.push({
-      label: 'Disciplinas',
-      text: disciplines
-        .map((d) => {
-          const names = powers(actor)
-            .filter((p) => p.system?.discipline === d.key.slice(2))
-            .map((p) => p.name);
-          return names.length > 0 ? `${line(d)} · ${names.join(', ')}` : line(d);
-        })
-        .join('\n'),
+      label: 'Rolagens salvas',
+      text: fit(
+        saved.map((roll) => {
+          const pool = savedPool(actor, roll);
+          return `**${roll.name}** · ${pool.label} · ${String(pool.size)} dados`;
+        }),
+      ),
     });
   }
+  const list = [...powers(actor)].sort((a, b) => a.name.localeCompare(b.name));
+  if (list.length > 0) {
+    blocks.push({
+      label: 'Poderes de disciplina',
+      text: fit(
+        list.map((power) => {
+          const cost = num(power.system ?? {}, 'cost');
+          const level = num(power.system ?? {}, 'level');
+          return `**${power.name}** · ${disciplineOf(power)} · nível ${String(level)}${cost > 0 ? ` · custo ${String(cost)}` : ''}`;
+        }),
+      ),
+    });
+  }
+  const byName = (a: PoolTrait, b: PoolTrait) => a.label.localeCompare(b.label, 'pt-BR');
+  const column = (label: string, list: PoolTrait[]) => ({
+    label,
+    text:
+      list.length > 0
+        ? fit(list.sort(byName).map((t) => `${t.label} **${String(t.value)}**`))
+        : '—',
+    inline: true,
+  });
+  blocks.push(
+    column('Atributos', traits(actor, 'a')),
+    column(
+      'Habilidades',
+      traits(actor, 's').filter((t) => t.value > 0),
+    ),
+    column(
+      'Disciplinas',
+      traits(actor, 'd').filter((t) => t.value > 0),
+    ),
+  );
   return blocks;
 }
 

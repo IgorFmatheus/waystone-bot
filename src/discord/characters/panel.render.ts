@@ -82,7 +82,7 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
   if (sheet.resources.length > 0) lines.push('', ...resourceLines(sheet.resources));
 
   const embed = new EmbedBuilder()
-    .setColor(ACCENT)
+    .setColor(sheet.color ?? ACCENT)
     .setTitle(sheet.name)
     .setDescription(lines.join('\n').slice(0, MAX_DESCRIPTION));
   const image = publicImage(sheet.img);

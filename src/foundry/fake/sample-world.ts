@@ -95,6 +95,11 @@ export function vampireWorld(): FakeWorld {
           humanity: { value: 7, stains: 1 },
           blood: { potency: 1, generation: '' },
           headers: { generation: '12', concept: 'Galerista' },
+          exp: { value: 5, max: 0 },
+          experiences: [
+            { name: 'Sessão 1', value: 40 },
+            { name: 'Persuasão 3', value: -9 },
+          ],
           attributes,
           skills: dots({ athletics: 1, brawl: 1, etiquette: 2, insight: 2, persuasion: 3 }),
           disciplines: dots({ auspex: 2, presence: 3, celerity: 1 }),
@@ -122,6 +127,33 @@ export function vampireWorld(): FakeWorld {
           },
           { id: 'lucia-celular', name: 'Celular', type: 'gear', system: {} },
           { id: 'lucia-cla', name: 'Toreador', type: 'clan', system: {} },
+          {
+            id: 'lucia-seduzir',
+            name: 'Seduzir na galeria',
+            type: 'customRoll',
+            sort: 1000,
+            system: {
+              modifier: 1,
+              dicepool: {
+                pool0: { path: 'attributes.charisma' },
+                pool1: { path: 'skills.persuasion' },
+              },
+            },
+          },
+          {
+            id: 'lucia-ouvir',
+            name: 'Ouvir a conversa',
+            type: 'customRoll',
+            sort: 2000,
+            system: {
+              modifier: 0,
+              dicepool: {
+                pool0: { path: 'attributes.wits' },
+                pool1: { path: 'skills.insight' },
+                pool2: { path: 'disciplines.auspex' },
+              },
+            },
+          },
           { id: 'lucia-predador', name: 'Sereia', type: 'predatorType', system: {} },
         ],
       },

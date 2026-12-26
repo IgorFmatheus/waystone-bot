@@ -71,58 +71,6 @@ export function dots(value: number, max = 5): string {
   return '●'.repeat(filled) + '○'.repeat(Math.max(max - filled, 0));
 }
 
-/** Colunas da ficha da V5: físicos, sociais e mentais, na ordem do livro. */
-export const ATTRIBUTE_COLUMNS = [
-  { label: 'Físicos', keys: ['strength', 'dexterity', 'stamina'] },
-  { label: 'Sociais', keys: ['charisma', 'manipulation', 'composure'] },
-  { label: 'Mentais', keys: ['intelligence', 'wits', 'resolve'] },
-] as const;
-
-export const SKILL_COLUMNS = [
-  {
-    label: 'Físicas',
-    keys: [
-      'athletics',
-      'brawl',
-      'craft',
-      'drive',
-      'firearms',
-      'larceny',
-      'melee',
-      'stealth',
-      'survival',
-    ],
-  },
-  {
-    label: 'Sociais',
-    keys: [
-      'animalken',
-      'etiquette',
-      'insight',
-      'intimidation',
-      'leadership',
-      'performance',
-      'persuasion',
-      'streetwise',
-      'subterfuge',
-    ],
-  },
-  {
-    label: 'Mentais',
-    keys: [
-      'academics',
-      'awareness',
-      'finance',
-      'investigation',
-      'medicine',
-      'occult',
-      'politics',
-      'science',
-      'technology',
-    ],
-  },
-] as const;
-
 /** Tipo de ator na linha sob o nome. */
 export const ACTOR_TYPES: Record<string, string> = {
   vampire: 'Vampiro',

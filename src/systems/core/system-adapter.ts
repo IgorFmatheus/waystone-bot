@@ -55,8 +55,10 @@ export interface SheetView {
   actorId: string;
   name: string;
   img?: string;
-  /** Linha sob o nome, como "Vampiro · Toreador · 12ª geração". */
+  /** Linha sob o nome, como "Toreador · 35 XP disponível". */
   subtitle?: string;
+  /** Cor de destaque do painel, como a do tema da ficha no Foundry. */
+  color?: number;
   resources: SheetResource[];
   /** Resumo no painel, no formato da ficha do sistema; sem ele, o painel mostra só os recursos. */
   overview?: SheetBlock[];

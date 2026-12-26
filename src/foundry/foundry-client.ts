@@ -31,6 +31,8 @@ export interface ItemData {
   img?: string;
   /** Dados do item no sistema, sem a descrição, como nível e custo de um poder. */
   system?: Record<string, unknown>;
+  /** Ordem manual do item na ficha, como a das rolagens salvas. */
+  sort?: number;
 }
 
 /** Dados de um ator, como o Foundry os entrega. */
@@ -188,6 +190,14 @@ export class ActorNotFoundError extends UserError {
 }
 
 /** Única porta de acesso ao Foundry: o cliente simulado e o real a implementam. */
+/** Print da ficha, com as abas que ela tem e a que ficou aberta. */
+export interface SheetCapture {
+  png: Buffer;
+  /** Ids das abas da ficha; vazio quando a ficha não informa. */
+  tabs: string[];
+  active?: string;
+}
+
 export interface FoundryClient {
   getStatus(): Promise<WorldStatus>;
   getActor(actorId: string): Promise<ActorData>;
@@ -205,6 +215,6 @@ export interface FoundryClient {
    * Imagem PNG da ficha do ator como o Foundry a desenha, na aba pedida; sem aba, a ficha
    * como ela abre.
    */
-  sheetImage(actorId: string, tab?: string): Promise<Buffer>;
+  sheetImage(actorId: string, tab?: string): Promise<SheetCapture>;
   readonly events$: Observable<FoundryEvent>;
 }

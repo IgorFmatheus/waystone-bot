@@ -26,7 +26,12 @@ interface FoundryActor extends FoundryDocument {
   ownership: Record<string, number>;
   system: unknown;
   items: {
-    contents: (FoundryDocument & { type: string; img?: string | null; system?: unknown })[];
+    contents: (FoundryDocument & {
+      type: string;
+      img?: string | null;
+      system?: unknown;
+      sort?: number;
+    })[];
   };
   update(changes: Record<string, unknown>): Promise<unknown>;
   getRollData(): Record<string, unknown>;
@@ -48,6 +53,9 @@ interface FoundrySheet {
   close(options?: { animate?: boolean }): Promise<unknown>;
   setPosition?(position: { left?: number; top?: number }): unknown;
   changeTab?(tab: string, group: string, options?: { force?: boolean }): void;
+  /** Abas da ficha no wod5e, por id; fichas como a Everest acrescentam outras. */
+  tabs?: Record<string, unknown>;
+  tabGroups?: Record<string, string | undefined>;
   _tabs?: { activate(tab: string): void }[];
 }
 
@@ -214,6 +222,7 @@ export function readActor(actorId: string): ActorData | NotFound {
         name: i.name,
         type: i.type,
         ...(i.img ? { img: i.img } : {}),
+        ...(typeof i.sort === 'number' ? { sort: i.sort } : {}),
         system,
       };
     }),
@@ -366,7 +375,7 @@ export async function wod5eRollInPage(args: {
 export async function openSheetInPage(args: {
   actorId: string;
   tab?: string;
-}): Promise<{ elementId: string } | NotFound> {
+}): Promise<{ elementId: string; tabs: string[]; active?: string } | NotFound> {
   const { game } = globalThis as unknown as FoundryWindow;
   const sheet = game?.actors.get(args.actorId)?.sheet;
   if (!sheet) return { notFound: true };
@@ -380,9 +389,15 @@ export async function openSheetInPage(args: {
   while (!element() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  if (args.tab) {
-    if (sheet.changeTab) sheet.changeTab(args.tab, 'primary', { force: true });
-    else sheet._tabs?.[0]?.activate(args.tab);
+  const tabs = Object.keys(sheet.tabs ?? {});
+  // uma aba que esta ficha não tem fica de fora, e a ficha abre como sempre
+  if (args.tab && (tabs.length === 0 || tabs.includes(args.tab))) {
+    try {
+      if (sheet.changeTab) sheet.changeTab(args.tab, 'primary', { force: true });
+      else sheet._tabs?.[0]?.activate(args.tab);
+    } catch {
+      // segue com a aba que estiver aberta
+    }
   }
   sheet.setPosition?.({ left: 0, top: 0 });
   const root = element();
@@ -392,7 +407,8 @@ export async function openSheetInPage(args: {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   if (!root.id) root.id = `waystone-sheet-${args.actorId}`;
-  return { elementId: root.id };
+  const active = sheet.tabGroups?.primary;
+  return { elementId: root.id, tabs, ...(active ? { active } : {}) };
 }
 
 export async function closeSheetInPage(actorId: string): Promise<void> {
