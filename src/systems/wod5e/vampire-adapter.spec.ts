@@ -160,6 +160,33 @@ describe('VampireAdapter', () => {
     });
   });
 
+  it('descreve o Teste de sangue do chat pela Fome que subiu', () => {
+    const view = setup().adapter.describeChatMessage({
+      id: 'r',
+      mode: 'publicroll',
+      whisper: [],
+      content: '',
+      rolls: [
+        {
+          formula: '2dgcs>5',
+          total: 1,
+          dice: [
+            {
+              notation: '2dgcs>5',
+              results: [
+                { value: 3, kept: true },
+                { value: 7, kept: true },
+              ],
+            },
+          ],
+        },
+      ],
+      fromBot: true,
+    });
+
+    expect(view.summary).toBe('Fome +1');
+  });
+
   it('recusa fórmulas livres, que não existem em V5', async () => {
     await expect(
       setup().adapter.roll('lucia', { formula: '1d20', mode: 'publicroll' }),

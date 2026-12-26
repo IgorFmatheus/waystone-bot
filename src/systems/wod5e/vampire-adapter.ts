@@ -183,6 +183,15 @@ export class VampireAdapter extends GenericAdapter {
     const v5 = message.rolls.find((r) => r.dice.some((d) => kindOf(d) !== undefined));
     if (!v5) return view;
     const { basic, hunger } = splitDice(v5.dice);
+    if (basic.length === 0 && hunger.length > 0) {
+      // só dados de Fome: um Teste de sangue, que vale pela Fome que sobe
+      const failures = hunger.filter((v) => v < 6).length;
+      return {
+        ...view,
+        text: undefined,
+        summary: failures > 0 ? `Fome +${String(failures)}` : 'Fome não subiu',
+      };
+    }
     // o conteúdo é o cartão do sistema, que repete o que o resumo já diz
     return {
       ...view,
