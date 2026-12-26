@@ -83,6 +83,7 @@ describe('FakeFoundryClient', () => {
       name: 'Ana',
       isGM: false,
       characterId: 'helena',
+      ownedActorIds: ['helena'],
     });
     expect(users.filter((u) => u.isGM).map((u) => u.id)).toEqual(['gamemaster']);
   });

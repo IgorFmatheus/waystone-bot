@@ -160,7 +160,7 @@ O vínculo só vale depois que o mestre e o jogador confirmam. Quem começa já 
 
 ### Personagem
 
-- **Personagem principal:** o que está selecionado no usuário do Foundry ganha tópico e painel automaticamente.
+- **Personagem principal:** o que está selecionado no usuário do Foundry ganha tópico e painel automaticamente. Sem seleção, vale a única ficha de que o usuário é dono, fora as de grupo; com mais de uma, o mestre seleciona o personagem na Configuração do Usuário.
 - **Demais fichas:** o mestre marca quais também ganham tópico; as outras ficam no painel do principal.
 - **Personagem compartilhado:** todos os proprietários vinculados entram no mesmo tópico.
 - **Troca de dono:** o antigo sai do tópico e o novo entra.

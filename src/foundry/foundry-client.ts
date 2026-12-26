@@ -20,6 +20,8 @@ export interface FoundryUser {
   isGM: boolean;
   /** Personagem selecionado no usuário: vira o personagem principal no Discord. */
   characterId?: string;
+  /** Fichas de que o usuário é dono, fora as de grupo; servem quando nenhuma foi selecionada. */
+  ownedActorIds?: string[];
 }
 
 export interface ItemData {

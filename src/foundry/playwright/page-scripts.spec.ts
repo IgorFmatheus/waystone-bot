@@ -60,7 +60,17 @@ function foundry() {
       world: { id: 'cronicas', title: 'Crônicas do Norte' },
       system: { id: 'dnd5e', version: '5.1.0' },
       socket: { connected: true, on: (event, fn) => hooks.set(`socket:${event}`, [fn]) },
-      actors: { get: (id: string) => (id === 'helena' ? helena : undefined) },
+      actors: {
+        get: (id: string) => (id === 'helena' ? helena : undefined),
+        contents: [
+          helena,
+          {
+            id: 'grupo',
+            type: 'group',
+            ownership: { 'u-bruno': 3 } as Record<string, number>,
+          } as unknown as typeof helena,
+        ],
+      },
       users: { contents: users },
     },
     Roll: class {
@@ -167,10 +177,17 @@ describe('scripts da página do Foundry', () => {
     expect(isHealthy()).toBe(false);
   });
 
-  it('lê usuários com o personagem selecionado', () => {
+  it('lê usuários com o personagem selecionado e as fichas de que são donos', () => {
+    // Bruno só tem permissão de observador na Helena, e fichas de grupo não contam
     expect(readUsers()).toEqual([
       { id: 'gm', name: 'Mestre', isGM: true },
-      { id: 'u-ana', name: 'Ana', isGM: false, characterId: 'helena' },
+      {
+        id: 'u-ana',
+        name: 'Ana',
+        isGM: false,
+        characterId: 'helena',
+        ownedActorIds: ['helena'],
+      },
       { id: 'u-bruno', name: 'Bruno', isGM: false },
     ]);
   });
