@@ -1,8 +1,15 @@
 import { parseFormula } from '../../dice/formula.js';
-import type { ActorData, FoundryClient, RollResult } from '../../foundry/foundry-client.js';
+import { firstHeading, htmlToText } from '../../common/html.js';
+import type {
+  ActorData,
+  ChatMessageData,
+  FoundryClient,
+  RollResult,
+} from '../../foundry/foundry-client.js';
 import { UnsupportedError } from './errors.js';
 import type {
   Capability,
+  ChatView,
   RollOption,
   RollRequest,
   SheetResource,
@@ -46,6 +53,10 @@ export class GenericAdapter implements SystemAdapter {
     return Promise.resolve([]);
   }
 
+  favorites(): RollOption[] {
+    return [];
+  }
+
   async roll(actorId: string, req: RollRequest): Promise<RollResult> {
     if (req.rollId !== undefined) {
       throw new UnsupportedError('Rolagens com nome dependem do perfil do sistema.');
@@ -66,7 +77,7 @@ export class GenericAdapter implements SystemAdapter {
   async updateResource(actorId: string, key: string, delta: number): Promise<void> {
     if (!Number.isInteger(delta)) throw new UnsupportedError('Use um valor inteiro.');
     const actor = await this.foundry.getActor(actorId);
-    const tracked = await this.foundry.getTrackedAttributes(actor.type);
+    const tracked = await this.trackedKeys(actor);
     const bar = tracked.includes(key) ? readBar(actor.system, key) : undefined;
     if (!bar) throw new UnsupportedError('Este recurso não existe na ficha.');
     const next = Math.min(Math.max(bar.value + delta, 0), bar.max ?? Number.POSITIVE_INFINITY);
@@ -78,8 +89,29 @@ export class GenericAdapter implements SystemAdapter {
     return [];
   }
 
+  /** Autor, título do cartão, texto sem HTML e as rolagens com fórmula e total. */
+  describeChatMessage(message: ChatMessageData): ChatView {
+    const heading = firstHeading(message.content);
+    const title = message.flavor ? htmlToText(message.flavor) : heading;
+    let text = htmlToText(message.content);
+    if (heading && title === heading) text = text.replace(heading, '').trim();
+    // nas rolagens, o conteúdo costuma ser só o total, que já aparece no cartão
+    if (message.rolls.length > 0 && /^[-+]?[0-9.,]*$/.test(text)) text = '';
+    return {
+      author: message.speakerAlias ?? 'Foundry',
+      ...(title ? { title } : {}),
+      ...(text ? { text } : {}),
+      rolls: message.rolls,
+    };
+  }
+
+  /** Caminhos dos recursos em barra que o bot pode mostrar e alterar. */
+  protected trackedKeys(actor: ActorData): Promise<string[]> {
+    return this.foundry.getTrackedAttributes(actor.type);
+  }
+
   protected async resources(actor: ActorData): Promise<SheetResource[]> {
-    const tracked = await this.foundry.getTrackedAttributes(actor.type);
+    const tracked = await this.trackedKeys(actor);
     return tracked.flatMap((key) => {
       const bar = readBar(actor.system, key);
       return bar ? [{ key, label: labelFromPath(key), ...bar }] : [];

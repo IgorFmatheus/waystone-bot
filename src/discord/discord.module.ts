@@ -6,12 +6,16 @@ import { ApplicationModule } from '../application/application.module.js';
 import { FoundryModule } from '../foundry/foundry.module.js';
 import type { Env } from '../config/env.js';
 import { PersistenceModule } from '../persistence/persistence.module.js';
+import { ChatMirrorService } from './chat/chat-mirror.service.js';
+import { HistoryCommands } from './characters/history.commands.js';
 import { CharacterContext } from './characters/character-context.js';
 import { CharacterThreadsService } from './characters/character-threads.service.js';
 import { CharacterCommands } from './characters/character.commands.js';
 import { PanelUpdater } from './characters/panel.updater.js';
 import { ResourceAutocomplete } from './resources/resource.autocomplete.js';
 import { ResourceCommands } from './resources/resource.commands.js';
+import { WorldWatchService } from './worlds/world-watch.service.js';
+import { RollAutocomplete } from './rolls/roll.autocomplete.js';
 import { RollPublisher } from './rolls/roll-publisher.service.js';
 import { RollCommands } from './rolls/roll.commands.js';
 import { LinkDiscordService } from './links/link-discord.service.js';
@@ -63,6 +67,10 @@ import { WorldCommands } from './worlds/world.commands.js';
     RollPublisher,
     ResourceCommands,
     ResourceAutocomplete,
+    ChatMirrorService,
+    RollAutocomplete,
+    WorldWatchService,
+    HistoryCommands,
   ],
 })
 export class DiscordModule {}

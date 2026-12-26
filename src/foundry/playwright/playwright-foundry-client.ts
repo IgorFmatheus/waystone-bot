@@ -83,7 +83,7 @@ export class PlaywrightFoundryClient implements FoundryClient {
   private lastProblem = '';
   private retryTimer: NodeJS.Timeout | undefined;
   private healthTimer: NodeJS.Timeout | undefined;
-  private readonly pending = new Map<string, NodeJS.Timeout>();
+  private readonly pending = new Map<string, { timer: NodeJS.Timeout; userId?: string }>();
 
   constructor(private readonly options: PlaywrightClientOptions) {
     this.logger = new Logger(`Foundry:${options.instanceId}`);
@@ -105,10 +105,20 @@ export class PlaywrightFoundryClient implements FoundryClient {
   async stop(): Promise<void> {
     this.stopped = true;
     clearTimeout(this.retryTimer);
-    for (const timer of this.pending.values()) clearTimeout(timer);
+    for (const { timer } of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
     await this.close();
     this.events.complete();
+  }
+
+  /**
+   * Fecha a sessão e entra de novo, para liberar a memória que o Foundry acumula. Roda uma vez
+   * por dia, fora do horário de jogo; com o mundo fechado, não faz nada.
+   */
+  async restart(): Promise<void> {
+    if (this.stopped || !this.page) return;
+    this.logger.log('Reiniciando a sessão, como todo dia');
+    await this.drop('reinício diário', true);
   }
 
   /** Resolve quando o mundo fica online; útil no diagnóstico e nos testes. */
@@ -273,20 +283,25 @@ export class PlaywrightFoundryClient implements FoundryClient {
     switch (event.type) {
       case 'actorUpdated': {
         // macros e módulos costumam mudar a mesma ficha várias vezes seguidas
-        clearTimeout(this.pending.get(event.actorId));
+        const previous = this.pending.get(event.actorId);
+        clearTimeout(previous?.timer);
+        const userId = event.userId ?? previous?.userId;
         const timer = setTimeout(() => {
           this.pending.delete(event.actorId);
-          this.events.next(event);
+          this.events.next({
+            type: 'actorUpdated',
+            actorId: event.actorId,
+            ...(userId ? { userId } : {}),
+          });
         }, this.debounceMs);
-        this.pending.set(event.actorId, timer);
+        this.pending.set(event.actorId, { timer, ...(userId ? { userId } : {}) });
         break;
       }
-      case 'chatMessage':
-        this.events.next(event);
-        break;
       case 'disconnected':
         void this.drop('o Foundry desconectou');
         break;
+      default:
+        this.events.next(event);
     }
   }
 
@@ -299,10 +314,10 @@ export class PlaywrightFoundryClient implements FoundryClient {
     if (!healthy) await this.drop('o health check falhou');
   }
 
-  private async drop(reason: string): Promise<void> {
+  private async drop(reason: string, planned = false): Promise<void> {
     if (!this.page) return;
     this.page = undefined;
-    this.logger.warn(`Sessão perdida: ${reason}. Tentando de novo.`);
+    if (!planned) this.logger.warn(`Sessão perdida: ${reason}. Tentando de novo.`);
     this.lastProblem = reason;
     this.status = { ...this.status, online: false };
     this.events.next({ type: 'status', status: { ...this.status } });

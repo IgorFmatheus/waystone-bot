@@ -15,6 +15,7 @@ export const PANEL_IDS = {
   roll: 'panel/roll',
   repeat: 'panel/repeat',
   resources: 'panel/resources',
+  history: 'panel/history',
   sheet: 'panel/sheet',
   items: 'panel/items',
   section: 'sheet/section',
@@ -89,6 +90,7 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
   if (panel.capabilities.includes('items') && sheet.sections.length > 0) {
     view.push(button(PANEL_IDS.items, 'Itens'));
   }
+  view.push(button(PANEL_IDS.history, 'Histórico'));
   return {
     embeds: [embed],
     components: [play, view]
@@ -134,11 +136,32 @@ export function sheetMessage(
         default: i === current,
       })),
     );
+  // linhas com rolagem do perfil viram um menu, só com o mundo aberto
+  const rollable = sheet.savedAt ? [] : (section?.rows ?? []).filter((r) => r.rollId);
+  const rolls = rollable.length
+    ? [
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+          new StringSelectMenuBuilder()
+            .setCustomId(`${SHEET_ROLL_ID}/${tableId}/${sheet.actorId}`)
+            .setPlaceholder('Rolar desta aba')
+            .addOptions(
+              rollable.slice(0, 25).map((r) => ({
+                label: r.label.slice(0, 100),
+                value: r.rollId ?? '',
+                ...(r.value ? { description: r.value.slice(0, 100) } : {}),
+              })),
+            ),
+        ),
+      ]
+    : [];
   return {
     embeds: [embed],
-    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)],
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select), ...rolls],
   };
 }
+
+/** Igual a `ROLL_IDS.fromSheet`; fica aqui para a ficha não depender da tela de rolagem. */
+export const SHEET_ROLL_ID = 'roll/sheet';
 
 /** Aba que o botão Itens abre: a primeira seção, se houver. */
 export const ITEMS_TAB = 1;

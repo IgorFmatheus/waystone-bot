@@ -197,26 +197,61 @@ describe('scripts da página do Foundry', () => {
     });
   });
 
-  it('avisa de mudanças no ator, nos itens e efeitos dele, e no chat', () => {
+  it('avisa de mudanças no ator e nos itens e efeitos dele, com quem mudou', () => {
     const events: PageEvent[] = [];
     Reflect.set(globalThis, '__waystoneEmit', (e: PageEvent) => events.push(e));
 
     expect(installHooks()).toBe(true);
     expect(installHooks()).toBe(true);
-    world.fire('updateActor', { id: 'helena' });
-    world.fire('createActiveEffect', { id: 'e1', parent: { id: 'helena', documentName: 'Actor' } });
-    world.fire('updateItem', { id: 'i9', parent: null });
+    world.fire('updateActor', { id: 'helena' }, {}, {}, 'gm');
+    world.fire('createActiveEffect', {
+      id: 'e1',
+      name: 'Envenenado',
+      parent: { id: 'helena', documentName: 'Actor' },
+    });
+    world.fire('updateItem', {
+      id: 'i1',
+      name: 'Espada',
+      parent: { id: 'helena', documentName: 'Actor' },
+    });
+    world.fire('deleteItem', { id: 'i9', name: 'Solto', parent: null });
+    world.fire('socket:disconnect');
+
+    expect(events).toEqual([
+      { type: 'actorUpdated', actorId: 'helena', userId: 'gm' },
+      { type: 'actorUpdated', actorId: 'helena' },
+      { type: 'actorEffect', actorId: 'helena', name: 'Envenenado', action: 'added' },
+      { type: 'actorUpdated', actorId: 'helena' },
+      { type: 'disconnected' },
+    ]);
+  });
+
+  it('manda as mensagens do chat inteiras, com o modo deduzido dos destinatários', () => {
+    const events: PageEvent[] = [];
+    Reflect.set(globalThis, '__waystoneEmit', (e: PageEvent) => events.push(e));
+    installHooks();
+
     world.fire('createChatMessage', {
       id: 'm1',
       blind: true,
-      speaker: { actor: 'helena' },
+      whisper: ['gm'],
+      author: { id: 'gm' },
+      speaker: { actor: 'goblin', alias: 'Goblin' },
+      flavor: 'Ataque',
+      content: '<p>Corta!</p>',
+      rolls: [
+        {
+          formula: '1d20 + 3',
+          total: 15,
+          dice: [{ expression: '1d20', results: [{ result: 12 }] }],
+        },
+      ],
       flags: {},
     });
-    world.fire('createChatMessage', {
+    world.fire('updateChatMessage', {
       id: 'm2',
       whisper: ['u-ana'],
       author: { id: 'u-ana' },
-      speaker: {},
       flags: { waystone: { bot: true } },
     });
     world.fire('createChatMessage', {
@@ -224,21 +259,69 @@ describe('scripts da página do Foundry', () => {
       whisper: ['gm', 'u-ana'],
       author: { id: 'u-ana' },
     });
-    world.fire('socket:disconnect');
+    world.fire('deleteChatMessage', { id: 'm3' });
 
     expect(events).toEqual([
-      { type: 'actorUpdated', actorId: 'helena' },
-      { type: 'actorUpdated', actorId: 'helena' },
       {
         type: 'chatMessage',
-        messageId: 'm1',
-        actorId: 'helena',
-        mode: 'blindroll',
-        fromBot: false,
+        message: {
+          id: 'm1',
+          authorId: 'gm',
+          speakerActorId: 'goblin',
+          speakerAlias: 'Goblin',
+          mode: 'blindroll',
+          whisper: ['gm'],
+          flavor: 'Ataque',
+          content: '<p>Corta!</p>',
+          rolls: [
+            {
+              formula: '1d20 + 3',
+              total: 15,
+              dice: [{ notation: '1d20', results: [{ value: 12, kept: true }] }],
+            },
+          ],
+          fromBot: false,
+        },
       },
-      { type: 'chatMessage', messageId: 'm2', mode: 'selfroll', fromBot: true },
-      { type: 'chatMessage', messageId: 'm3', mode: 'gmroll', fromBot: false },
-      { type: 'disconnected' },
+      {
+        type: 'chatMessageUpdated',
+        message: expect.objectContaining({ id: 'm2', mode: 'selfroll', fromBot: true }) as unknown,
+      },
+      {
+        type: 'chatMessage',
+        message: expect.objectContaining({ id: 'm3', mode: 'gmroll', content: '' }) as unknown,
+      },
+      { type: 'chatMessageDeleted', messageId: 'm3' },
+    ]);
+  });
+
+  it('avisa do combate: início, cada turno e fim', () => {
+    const events: PageEvent[] = [];
+    Reflect.set(globalThis, '__waystoneEmit', (e: PageEvent) => events.push(e));
+    installHooks();
+    const combat = {
+      id: 'c1',
+      round: 1,
+      scene: { name: 'Taverna' },
+      combatant: { actorId: 'helena' },
+      combatants: { contents: [{ actorId: 'helena' }, { actorId: 'goblin' }, { actorId: null }] },
+    };
+
+    world.fire('combatStart', combat);
+    world.fire('updateCombat', { ...combat, combatant: { actorId: 'goblin' } }, { turn: 1 });
+    world.fire('updateCombat', combat, { flags: {} });
+    world.fire('deleteCombat', combat);
+
+    const base = {
+      combatId: 'c1',
+      label: 'Combate em Taverna',
+      round: 1,
+      actorIds: ['helena', 'goblin'],
+    };
+    expect(events).toEqual([
+      { type: 'combat', action: 'started', actorId: 'helena', ...base },
+      { type: 'combat', action: 'turn', actorId: 'goblin', ...base },
+      { type: 'combat', action: 'ended', actorId: 'helena', ...base },
     ]);
   });
 

@@ -98,3 +98,36 @@ describe('rollResult', () => {
     expect(embed.footer?.text).toBe('Pública');
   });
 });
+
+describe('favoritas e rolagens com nome', () => {
+  it('põe as favoritas no alto da tela, para rolar com um toque', () => {
+    const favorites = [
+      { id: 'r:forca', label: 'Teste de Força' },
+      { id: 'f:2d6', label: '2d6' },
+    ];
+    const rows = (rollScreen('Helena', TARGET, STATE, undefined, favorites).components ?? []).map(
+      (row) => (row as { toJSON: () => { components: Plain[] } }).toJSON().components,
+    );
+
+    expect(rows).toHaveLength(5);
+    expect(rows[0]?.[0]).toMatchObject({
+      custom_id: 'roll/fav/12/aBcDeFgHiJkLmNoP/gmroll',
+      options: [
+        { label: 'Teste de Força', value: 'r:forca' },
+        { label: '2d6', value: 'f:2d6' },
+      ],
+    });
+    expect(components(STATE)).toHaveLength(12);
+  });
+
+  it('mostra o nome da rolagem no resultado', () => {
+    const embed = rollResult({
+      actorName: 'Helena',
+      mode: 'publicroll',
+      label: 'Teste de Força',
+      result: { formula: '1d20 + 2', total: 12, dice: [] },
+    }).toJSON();
+
+    expect(embed.description).toBe('**Teste de Força**\n**Fórmula** 1d20 + 2');
+  });
+});

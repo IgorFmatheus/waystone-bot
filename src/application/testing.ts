@@ -3,12 +3,15 @@ import { sampleWorld } from '../foundry/fake/sample-world.js';
 import type { FoundryConnections } from '../foundry/foundry-connections.js';
 import { AuditRepository } from '../persistence/audit.repository.js';
 import { CharacterThreadsRepository } from '../persistence/character-threads.repository.js';
+import { HistoryRepository } from '../persistence/history.repository.js';
 import { LinksRepository } from '../persistence/links.repository.js';
+import { MirroredMessagesRepository } from '../persistence/mirrored-messages.repository.js';
 import { SheetCacheRepository } from '../persistence/sheet-cache.repository.js';
 import { TablesRepository } from '../persistence/tables.repository.js';
 import { inMemoryDatabase, tableRow } from '../persistence/testing.js';
 import { SystemRegistry } from '../systems/core/system-registry.js';
 import { CharacterService } from './characters/character.service.js';
+import { HistoryService } from './history/history.service.js';
 
 /**
  * Mesa de teste com o mundo simulado: Ana (Helena) já vinculada e ativa. Devolve o que os
@@ -22,9 +25,10 @@ export function tableWithAna(rng?: (faces: number) => number) {
   const links = new LinksRepository(database);
   const threads = new CharacterThreadsRepository(database);
   const audit = new AuditRepository(database);
-  const table = new TablesRepository(database).insert(
-    tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }),
-  );
+  const tables = new TablesRepository(database);
+  const cache = new SheetCacheRepository(database);
+  const historyRows = new HistoryRepository(database);
+  const table = tables.insert(tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }));
   links.insert({
     tableId: table.id,
     discordUserId: 'ana',
@@ -33,12 +37,15 @@ export function tableWithAna(rng?: (faces: number) => number) {
     initiatedBy: 'gm',
     status: 'active',
   });
-  const characters = new CharacterService(
+  const characters = new CharacterService(connections, new SystemRegistry(), threads, links, cache);
+  const history = new HistoryService(
     connections,
-    new SystemRegistry(),
+    tables,
+    characters,
+    cache,
     threads,
-    links,
-    new SheetCacheRepository(database),
+    historyRows,
+    new MirroredMessagesRepository(database),
   );
-  return { world, client, table, links, threads, audit, characters };
+  return { world, client, table, links, threads, audit, characters, cache, history, historyRows };
 }

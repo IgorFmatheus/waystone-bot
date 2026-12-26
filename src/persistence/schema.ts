@@ -77,6 +77,13 @@ export const links = sqliteTable(
 export type LinkRow = typeof links.$inferSelect;
 export type NewLinkRow = typeof links.$inferInsert;
 
+/** Rolagem feita pelo bot, guardada para a lista de favoritas. */
+export interface RecentRoll {
+  label: string;
+  formula?: string;
+  rollId?: string;
+}
+
 /**
  * Tópico privado de um personagem em #personagens, com o painel fixado. Um por personagem em
  * cada mesa; quem divide o personagem divide o tópico.
@@ -96,6 +103,10 @@ export const characterThreads = sqliteTable(
     lastFormula: text('last_formula'),
     lastTotal: integer('last_total'),
     lastMode: text('last_mode', { enum: ['publicroll', 'gmroll', 'blindroll', 'selfroll'] }),
+    /** Rolagem com nome do perfil, quando a última não foi por fórmula. */
+    lastRollId: text('last_roll_id'),
+    /** Últimas rolagens diferentes, da mais nova para a mais antiga, para as favoritas. */
+    recentRolls: text('recent_rolls', { mode: 'json' }).$type<RecentRoll[]>(),
     createdAt: integer('created_at', { mode: 'timestamp' })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -155,3 +166,65 @@ export const sheetCache = sqliteTable(
 );
 
 export type SheetCacheRow = typeof sheetCache.$inferSelect;
+
+/**
+ * Mensagem do chat do Foundry espelhada no Discord, uma linha por canal em que foi publicada,
+ * para editar ou apagar junto quando o Foundry editar ou apagar a original.
+ */
+export const mirroredMessages = sqliteTable(
+  'mirrored_messages',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    foundryMessageId: text('foundry_message_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    discordMessageId: text('discord_message_id').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [
+    index('mirrored_messages_foundry_idx').on(t.tableId, t.foundryMessageId),
+    index('mirrored_messages_created_idx').on(t.createdAt),
+  ],
+);
+
+export type MirroredMessageRow = typeof mirroredMessages.$inferSelect;
+
+/**
+ * Histórico de cada personagem: o que ele fez e o que aconteceu com ele, guardado por 90 dias.
+ * `visibility` segue os modos de rolagem: todos (dono e mestre), só o dono ou só o mestre.
+ */
+export const historyEntries = sqliteTable(
+  'history_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id').notNull(),
+    kind: text('kind', {
+      enum: ['action', 'resource', 'effect', 'item', 'combat', 'absent'],
+    }).notNull(),
+    text: text('text').notNull(),
+    visibility: text('visibility', { enum: ['all', 'owner', 'gm'] })
+      .notNull()
+      .default('all'),
+    combatId: text('combat_id'),
+    combatLabel: text('combat_label'),
+    round: integer('round'),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [
+    index('history_actor_idx').on(t.tableId, t.actorId, t.id),
+    index('history_created_idx').on(t.createdAt),
+  ],
+);
+
+export type HistoryRow = typeof historyEntries.$inferSelect;
+export type NewHistoryRow = typeof historyEntries.$inferInsert;
+export type HistoryVisibility = HistoryRow['visibility'];

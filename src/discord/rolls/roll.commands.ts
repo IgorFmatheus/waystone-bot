@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UseInterceptors } from '@nestjs/common';
 import {
   InteractionContextType,
   MessageFlags,
@@ -23,14 +23,21 @@ import {
   StringSelect,
   type StringSelectContext,
 } from 'necord';
+import { UserError } from '../../common/errors.js';
 import { CharacterService } from '../../application/characters/character.service.js';
-import { RollService, type RollOutcome } from '../../application/rolls/roll.service.js';
+import {
+  parseFavorite,
+  RollService,
+  type RollOutcome,
+  type RollWhat,
+} from '../../application/rolls/roll.service.js';
 import type { RollMode } from '../../foundry/foundry-client.js';
 import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
 import type { TableRow } from '../../persistence/schema.js';
 import { CharacterContext, notInGuild } from '../characters/character-context.js';
 import { PANEL_IDS } from '../characters/panel.render.js';
 import { replyWithError } from '../interaction-errors.js';
+import { RollAutocomplete } from './roll.autocomplete.js';
 import { RollPublisher } from './roll-publisher.service.js';
 import {
   DEFAULT_ROLL,
@@ -48,8 +55,9 @@ import {
 class RollOptions {
   @StringOption({
     name: 'formula',
-    description: 'Fórmula, como 1d20 + 3; sem ela, abre a tela de rolagem',
+    description: 'Fórmula, como 1d20 + 3, ou uma rolagem da lista; sem ela, abre a tela',
     required: false,
+    autocomplete: true,
     max_length: 120,
   })
   formula?: string;
@@ -77,6 +85,7 @@ export class RollCommands {
     private readonly threads: CharacterThreadsRepository,
   ) {}
 
+  @UseInterceptors(RollAutocomplete)
   @SlashCommand({
     name: 'roll',
     description: 'Faz uma rolagem com o seu personagem',
@@ -90,7 +99,8 @@ export class RollCommands {
         options.mode && isRollMode(options.mode) ? options.mode : this.lastMode(table, actorId);
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       if (options.formula) {
-        await this.rollAndReply(interaction, table, actorId, options.formula, mode);
+        const what = parseFavorite(options.formula) ?? options.formula;
+        await this.rollAndReply(interaction, table, actorId, what, mode);
       } else {
         await this.showScreen(interaction, table, actorId, { ...DEFAULT_ROLL, mode });
       }
@@ -205,6 +215,7 @@ export class RollCommands {
         { tableId: table.id, actorId },
         state,
         published.summary,
+        this.rolls.favorites(table, actorId),
       );
       await interaction.editReply({
         ...screen,
@@ -215,6 +226,79 @@ export class RollCommands {
       });
     } catch (error) {
       await replyWithError(interaction, error, this.logger, { keepMessage: true });
+    }
+  }
+
+  /** Favorita escolhida na tela Nova rolagem: rola na hora, no modo da tela. */
+  @StringSelect(`${ROLL_IDS.favorite}/:tableId/:actorId/:mode`)
+  async favorite(
+    @Context() [interaction]: StringSelectContext,
+    @SelectedStrings() [value = '']: string[],
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+    @ComponentParam('mode') mode: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      const what = parseFavorite(value);
+      if (what === undefined) throw new UserError('Escolha uma rolagem da lista.');
+      const state: RollState = { ...DEFAULT_ROLL, mode: isRollMode(mode) ? mode : 'publicroll' };
+      await interaction.deferUpdate();
+      const outcome = await this.rolls.roll(
+        table,
+        actorId,
+        this.context.who(interaction, table),
+        what,
+        state.mode,
+      );
+      const published = await this.publisher.publish(
+        interaction.guild,
+        table,
+        actorId,
+        this.context.who(interaction, table),
+        outcome,
+      );
+      const screen = rollScreen(
+        outcome.actorName,
+        { tableId: table.id, actorId },
+        state,
+        published.summary,
+        this.rolls.favorites(table, actorId),
+      );
+      await interaction.editReply({
+        ...screen,
+        embeds: [
+          ...(screen.embeds ?? []),
+          ...(published.privateResult ? [published.privateResult] : []),
+        ],
+      });
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger, { keepMessage: true });
+    }
+  }
+
+  /** Linha da ficha com rolagem: rola no último modo usado pelo personagem. */
+  @StringSelect(`${ROLL_IDS.fromSheet}/:tableId/:actorId`)
+  async fromSheet(
+    @Context() [interaction]: StringSelectContext,
+    @SelectedStrings() [rollId = '']: string[],
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await this.rollAndReply(
+        interaction,
+        table,
+        actorId,
+        { rollId },
+        this.lastMode(table, actorId),
+      );
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
     }
   }
 
@@ -271,7 +355,15 @@ export class RollCommands {
   ) {
     const who = this.context.who(interaction, table);
     const actor = await this.characters.assertCanView(table, actorId, who.userId, who.isGm);
-    await interaction.editReply(rollScreen(actor.name, { tableId: table.id, actorId }, state));
+    await interaction.editReply(
+      rollScreen(
+        actor.name,
+        { tableId: table.id, actorId },
+        state,
+        undefined,
+        this.rolls.favorites(table, actorId),
+      ),
+    );
   }
 
   private async updateScreen(
@@ -285,24 +377,35 @@ export class RollCommands {
       const table = this.context.table(interaction, tableId);
       const who = this.context.who(interaction, table);
       const actor = await this.characters.assertCanView(table, actorId, who.userId, who.isGm);
-      await interaction.update(rollScreen(actor.name, { tableId: table.id, actorId }, state));
+      await interaction.update(
+        rollScreen(
+          actor.name,
+          { tableId: table.id, actorId },
+          state,
+          undefined,
+          this.rolls.favorites(table, actorId),
+        ),
+      );
     } catch (error) {
       await replyWithError(interaction, error, this.logger);
     }
   }
 
   private async rollAndReply(
-    interaction: ChatInputCommandInteraction<'cached'> | ModalSubmitInteraction<'cached'>,
+    interaction:
+      | ChatInputCommandInteraction<'cached'>
+      | ModalSubmitInteraction<'cached'>
+      | StringSelectMenuInteraction<'cached'>,
     table: TableRow,
     actorId: string,
-    formula: string,
+    what: RollWhat,
     mode: RollMode,
   ) {
     const outcome = await this.rolls.roll(
       table,
       actorId,
       this.context.who(interaction, table),
-      formula,
+      what,
       mode,
     );
     await this.publishAndReply(interaction, table, actorId, outcome);
@@ -312,7 +415,8 @@ export class RollCommands {
     interaction:
       | ChatInputCommandInteraction<'cached'>
       | ModalSubmitInteraction<'cached'>
-      | ButtonInteraction<'cached'>,
+      | ButtonInteraction<'cached'>
+      | StringSelectMenuInteraction<'cached'>,
     table: TableRow,
     actorId: string,
     outcome: RollOutcome,

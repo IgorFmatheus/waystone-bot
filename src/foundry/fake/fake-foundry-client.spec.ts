@@ -37,9 +37,16 @@ describe('FakeFoundryClient', () => {
     expect(result.total).toBe(9);
     await expect(event).resolves.toEqual({
       type: 'chatMessage',
-      messageId: result.chatMessageId,
-      actorId: 'helena',
-      mode: 'gmroll',
+      message: {
+        id: result.chatMessageId,
+        authorId: 'waystone-bot',
+        speakerActorId: 'helena',
+        mode: 'gmroll',
+        whisper: ['gamemaster'],
+        content: '',
+        rolls: [{ formula: '2d6 + 1', total: 9, dice: result.dice }],
+        fromBot: true,
+      },
     });
   });
 
@@ -52,7 +59,9 @@ describe('FakeFoundryClient', () => {
     const actor = await client.getActor('helena');
     expect(actor.name).toBe('Helena V.');
     expect(actor.system).toMatchObject({ attributes: { hp: { value: 4, max: 10 } } });
-    await expect(events).resolves.toEqual([{ type: 'actorUpdated', actorId: 'helena' }]);
+    await expect(events).resolves.toEqual([
+      { type: 'actorUpdated', actorId: 'helena', userId: 'waystone-bot' },
+    ]);
   });
 
   it('lista os recursos em barra por tipo de ator', async () => {

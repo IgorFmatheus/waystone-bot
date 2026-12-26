@@ -5,6 +5,7 @@ import type { TableRow } from '../../persistence/schema.js';
 import type { SheetResource } from '../../systems/core/system-adapter.js';
 import { CharacterService } from '../characters/character.service.js';
 import type { Roller } from '../rolls/roll.service.js';
+import { HistoryService, resourceLine } from '../history/history.service.js';
 import { WorldQueue } from '../world-queue.js';
 
 export interface ResourceChange {
@@ -21,6 +22,7 @@ export class ResourceService {
     private readonly characters: CharacterService,
     private readonly audit: AuditRepository,
     private readonly queue: WorldQueue,
+    private readonly history: HistoryService,
   ) {}
 
   async list(table: TableRow, actorId: string, who: Roller): Promise<SheetResource[]> {
@@ -51,6 +53,12 @@ export class ResourceService {
           before: String(before.value),
           after: String(after.value),
         });
+        this.history.record(
+          table,
+          actorId,
+          'resource',
+          `${resourceLine(after.label, before.value, after.value)}, por <@${who.userId}>`,
+        );
       }
       return { resource: after, before: before.value, applied: after.value - before.value };
     });

@@ -72,8 +72,12 @@ describe('panelMessage', () => {
       'panel/resources/3/helena',
       'panel/sheet/3/helena',
       'panel/items/3/helena',
+      'panel/history/3/helena',
     ]);
-    expect(ids(panel({ capabilities: ['sheet'] }))).toEqual(['panel/sheet/3/helena']);
+    expect(ids(panel({ capabilities: ['sheet'] }))).toEqual([
+      'panel/sheet/3/helena',
+      'panel/history/3/helena',
+    ]);
   });
 
   it('oferece repetir a última rolagem', () => {
@@ -136,5 +140,27 @@ describe('sheetMessage', () => {
   it('cai na aba de recursos com um índice inválido', () => {
     expect(json(sheetMessage(SHEET, 3, -4)).embed.description).toContain('**HP** 7 / 10');
     expect(json(sheetMessage({ ...SHEET, sections: [] }, 3, 9)).embed.description).toContain('HP');
+  });
+
+  it('oferece as rolagens da aba aberta, só com o mundo aberto', () => {
+    const sheet: SheetView = {
+      ...SHEET,
+      sections: [
+        {
+          label: 'Atributos',
+          rows: [
+            { label: 'Força', value: '14 (+2)', rollId: 'teste-str' },
+            { label: 'Nível', value: '3' },
+          ],
+        },
+      ],
+    };
+
+    expect(json(sheetMessage(sheet, 3, 1)).components[1]).toMatchObject({
+      custom_id: 'roll/sheet/3/helena',
+      options: [{ label: 'Força', value: 'teste-str', description: '14 (+2)' }],
+    });
+    expect(json(sheetMessage({ ...sheet, savedAt: new Date() }, 3, 1)).components).toHaveLength(1);
+    expect(json(sheetMessage(sheet, 3, 0)).components).toHaveLength(1);
   });
 });

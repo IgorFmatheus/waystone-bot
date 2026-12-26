@@ -4,7 +4,7 @@ import type { FoundryInstanceConfig } from '../../config/instances.js';
 import { FoundryConnections } from '../../foundry/foundry-connections.js';
 import type { TableRow } from '../../persistence/schema.js';
 import { TablesRepository } from '../../persistence/tables.repository.js';
-import { SystemRegistry } from '../../systems/core/system-registry.js';
+import { SystemRegistry, type SupportLevel } from '../../systems/core/system-registry.js';
 import { canManageInstance } from './authorization.js';
 
 /** O que o mestre confere antes de confirmar o cadastro. */
@@ -13,7 +13,7 @@ export interface WorldPreview {
   worldId: string;
   worldTitle: string;
   systemId: string;
-  supportLevel: 'specialization' | 'generic';
+  supportLevel: SupportLevel;
 }
 
 /** Categoria, canais e cargos criados no Discord para a mesa. */

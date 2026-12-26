@@ -41,7 +41,9 @@ Com `FOUNDRY_CLIENT=playwright`, o bot entra em cada instância do `instances.ya
    docker run --rm --env-file .env -v ./instances.yaml:/app/instances.yaml:ro waystone node dist/foundry/playwright/diagnose.js vampire
    ```
 
-O bot sobe mesmo com um mundo fechado: a sessão tenta de novo sozinha. Com o mundo fechado, o painel e o `/sheet` mostram a última ficha lida, com a hora em que foi salva, e Rolar e Recursos ficam desligados até o mundo voltar.
+O bot sobe mesmo com um mundo fechado: a sessão tenta de novo sozinha. Com o mundo fechado, o painel e o `/sheet` mostram a última ficha lida, com a hora em que foi salva, e Rolar e Recursos ficam desligados até o mundo voltar. Se o mundo da mesa ficar mais de dois minutos fora do ar, o bot avisa em `#mestre`, e avisa de novo quando ele volta.
+
+Uma vez por dia, na hora local de `DAILY_RESTART_HOUR` (6 por padrão; ajuste o `TZ` do contêiner), o bot reinicia cada sessão, para liberar a memória que o Foundry acumula, e apaga o histórico com mais de 90 dias.
 
 ### Bot no Discord
 
@@ -54,6 +56,8 @@ O bot sobe mesmo com um mundo fechado: a sessão tenta de novo sozinha. Com o mu
 6. Em um canal da mesa, convide jogadores com `/player link`, ou peça para eles usarem `/link`. O vínculo vale quando o mestre e o jogador confirmam; no mundo simulado, os usuários do Foundry são Ana, Bruno e Carla.
 7. Ao ativar o vínculo, o personagem selecionado no usuário do Foundry ganha um tópico privado em `#personagens`, com o painel fixado (Ana tem Helena, Bruno tem Doran; Carla não tem personagem). `/panel` recria o painel e `/sheet` mostra a ficha.
 8. No painel, **Rolar** abre a tela de rolagem e **Recursos** ajusta valores com −, + e desfazer. Os comandos `/roll` e `/resource` fazem o mesmo. A rolagem pública vai para `#mesa`, a privada para o tópico e `#mestre`, a cega só para `#mestre`, e a própria fica só com quem rolou.
+9. O chat do Foundry aparece no Discord com as mesmas regras: narração e cartões públicos em `#mesa`, sussurros nos tópicos de quem escreveu e de quem recebeu e em `#mestre`, e rolagens conforme o modo. O que se escreve no Discord não vai para o Foundry.
+10. **Histórico**, no painel, mostra o que o personagem fez e o que aconteceu com ele, por combate e rodada. Dano, efeitos e início do turno vindos do Foundry também chegam como aviso no tópico.
 
 As permissões do link são as que o bot usa para criar a mesa: ver e gerenciar canais, cargos, mensagens e tópicos, e criar tópicos privados.
 
@@ -80,10 +84,31 @@ src/
   foundry/        interface FoundryClient, conexões, fake/ e playwright/ (sessão real)
   persistence/    SQLite com Drizzle; migrações em drizzle/
   systems/core/   contrato SystemAdapter, GenericAdapter e registro
+  systems/profiles/ perfis de sistema em JSON; bundled/ tem os que vêm com o bot
 test/             Foundry simulado em HTTP para testar a sessão real
 ```
 
-Os perfis e adaptadores de cada sistema entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
+### Perfis de sistema
+
+Um perfil em JSON diz onde ficam os recursos e os campos da ficha de um sistema e quais rolagens com nome ele tem. O bot traz o de `dnd5e` (versões 4 e 5 do sistema), em `src/systems/profiles/bundled/`. Para incluir ou ajustar um perfil sem gerar outra imagem, ponha o arquivo numa pasta e aponte `PROFILES_DIR` para ela; um perfil com o mesmo `systemId` substitui o do bot.
+
+```json
+{
+  "systemId": "meu-sistema",
+  "name": "Meu Sistema",
+  "resources": [{ "path": "attributes.hp", "label": "PV" }],
+  "sections": [
+    {
+      "label": "Atributos",
+      "rows": [{ "label": "Força", "value": "@abilities.str.value", "roll": "forca" }]
+    }
+  ],
+  "rolls": [{ "id": "forca", "label": "Teste de Força", "formula": "1d20 + @abilities.str.mod" }],
+  "favorites": ["forca"]
+}
+```
+
+`@caminho` lê o valor em `actor.system`. As rolagens aparecem no autocomplete do `/roll`, nas favoritas da tela de rolagem e no menu de cada aba da ficha. Um perfil inválido impede o bot de iniciar, com o motivo no log. A especialização de Vampiro entra na próxima etapa da [arquitetura](docs/arquitetura.md#etapas).
 
 ## Fluxo de trabalho
 

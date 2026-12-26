@@ -4,7 +4,14 @@
  * variáveis de fora ou de funções auxiliares deste arquivo. Os tipos abaixo descrevem o
  * pedaço da API do Foundry v13 que elas usam.
  */
-import type { ActorData, FoundryUser, RollMode, WorldStatus } from '../foundry-client.js';
+import type {
+  ActorData,
+  ChatMessageData,
+  FoundryEvent,
+  FoundryUser,
+  RollMode,
+  WorldStatus,
+} from '../foundry-client.js';
 
 interface FoundryDocument {
   id: string;
@@ -45,8 +52,19 @@ interface FoundryChatMessage {
   blind?: boolean;
   whisper?: string[];
   author?: { id: string } | null;
-  speaker?: { actor?: string | null };
+  speaker?: { actor?: string | null; alias?: string | null };
+  flavor?: string | null;
+  content?: string | null;
+  rolls?: FoundryRoll[];
   flags?: Record<string, Record<string, unknown> | undefined>;
+}
+
+interface FoundryCombat {
+  id: string;
+  round: number;
+  scene?: { name: string } | null;
+  combatant?: { actorId?: string | null } | null;
+  combatants?: { contents: { actorId?: string | null }[] };
 }
 
 export interface FoundryWindow {
@@ -55,6 +73,7 @@ export interface FoundryWindow {
     version?: string;
     world: { id: string; title: string };
     system: { id: string; version?: string };
+    user?: { id: string } | null;
     socket?: { connected?: boolean; on?(event: string, fn: () => void): void };
     actors: { get(id: string): FoundryActor | undefined };
     users: {
@@ -72,10 +91,7 @@ export interface FoundryWindow {
 }
 
 /** Eventos que a página manda para o Node pelo `__waystoneEmit`. */
-export type PageEvent =
-  | { type: 'actorUpdated'; actorId: string }
-  | { type: 'chatMessage'; messageId: string; actorId?: string; mode: RollMode; fromBot: boolean }
-  | { type: 'disconnected' };
+export type PageEvent = Exclude<FoundryEvent, { type: 'status' }> | { type: 'disconnected' };
 
 export interface NotFound {
   notFound: true;
@@ -95,6 +111,7 @@ export function readStatus(): WorldStatus & { foundryVersion?: string; systemVer
     worldId: game.world.id,
     worldTitle: game.world.title,
     systemId: game.system.id,
+    ...(game.user?.id ? { userId: game.user.id } : {}),
     ...(game.version ? { foundryVersion: game.version } : {}),
     ...(game.system.version ? { systemVersion: game.system.version } : {}),
   };
@@ -225,7 +242,8 @@ export async function rollInPage(args: {
 
 /**
  * Liga os ganchos do Foundry ao Node. Qualquer mudança na ficha conta, venha de onde vier:
- * o próprio ator, seus itens e efeitos, uma macro ou um módulo de automação.
+ * o próprio ator, seus itens e efeitos, uma macro ou um módulo de automação. O chat vai
+ * inteiro, para o espelhamento e o histórico, e o combate, para organizar o histórico.
  */
 export function installHooks(): boolean {
   const w = globalThis as unknown as FoundryWindow;
@@ -235,35 +253,96 @@ export function installHooks(): boolean {
   w.__waystoneHooks = true;
   const emit = (event: PageEvent) => w.__waystoneEmit?.(event);
 
-  Hooks.on('updateActor', (actor: FoundryDocument) =>
-    emit({ type: 'actorUpdated', actorId: actor.id }),
+  Hooks.on(
+    'updateActor',
+    (actor: FoundryDocument, _changes: unknown, _options: unknown, userId: string) => {
+      emit({ type: 'actorUpdated', actorId: actor.id, ...(userId ? { userId } : {}) });
+    },
   );
-  const fromChild = (doc: FoundryDocument) => {
-    if (doc.parent?.documentName === 'Actor') {
-      emit({ type: 'actorUpdated', actorId: doc.parent.id });
-    }
-  };
-  for (const kind of ['Item', 'ActiveEffect']) {
-    for (const action of ['create', 'update', 'delete']) {
-      Hooks.on(`${action}${kind}`, fromChild);
+  const actorOf = (doc: FoundryDocument) =>
+    doc.parent?.documentName === 'Actor' ? doc.parent.id : undefined;
+  for (const kind of ['Item', 'ActiveEffect'] as const) {
+    for (const action of ['create', 'update', 'delete'] as const) {
+      Hooks.on(`${action}${kind}`, (doc: FoundryDocument) => {
+        const actorId = actorOf(doc);
+        if (!actorId) return;
+        emit({ type: 'actorUpdated', actorId });
+        if (action === 'update') return;
+        emit({
+          type: kind === 'Item' ? 'actorItem' : 'actorEffect',
+          actorId,
+          name: doc.name,
+          action: action === 'create' ? 'added' : 'removed',
+        });
+      });
     }
   }
 
-  Hooks.on('createChatMessage', (message: FoundryChatMessage) => {
+  const describe = (message: FoundryChatMessage): ChatMessageData => {
     const whisper = message.whisper ?? [];
     let mode: RollMode = 'publicroll';
     if (message.blind) mode = 'blindroll';
     else if (whisper.length === 1 && whisper[0] === message.author?.id) mode = 'selfroll';
     else if (whisper.length > 0) mode = 'gmroll';
-    emit({
-      type: 'chatMessage',
-      messageId: message.id,
-      ...(message.speaker?.actor ? { actorId: message.speaker.actor } : {}),
+    return {
+      id: message.id,
+      ...(message.author?.id ? { authorId: message.author.id } : {}),
+      ...(message.speaker?.actor ? { speakerActorId: message.speaker.actor } : {}),
+      ...(message.speaker?.alias ? { speakerAlias: message.speaker.alias } : {}),
       mode,
+      whisper,
+      ...(message.flavor ? { flavor: message.flavor } : {}),
+      content: message.content ?? '',
+      rolls: (message.rolls ?? []).map((roll) => ({
+        formula: roll.formula,
+        total: roll.total ?? 0,
+        dice: roll.dice.map((d) => ({
+          notation: d.expression ?? d.formula ?? '',
+          results: d.results.map((r) => ({
+            value: r.result,
+            kept: r.active !== false && r.discarded !== true,
+          })),
+        })),
+      })),
       fromBot: message.flags?.waystone?.bot === true,
-    });
+    };
+  };
+  Hooks.on('createChatMessage', (message: FoundryChatMessage) => {
+    emit({ type: 'chatMessage', message: describe(message) });
+  });
+  Hooks.on('updateChatMessage', (message: FoundryChatMessage) => {
+    emit({ type: 'chatMessageUpdated', message: describe(message) });
+  });
+  Hooks.on('deleteChatMessage', (message: FoundryChatMessage) => {
+    emit({ type: 'chatMessageDeleted', messageId: message.id });
   });
 
-  game?.socket?.on?.('disconnect', () => emit({ type: 'disconnected' }));
+  const combatEvent = (combat: FoundryCombat, action: 'started' | 'turn' | 'ended') => {
+    const current = combat.combatant?.actorId;
+    emit({
+      type: 'combat',
+      action,
+      combatId: combat.id,
+      label: combat.scene?.name ? `Combate em ${combat.scene.name}` : 'Combate',
+      round: combat.round,
+      ...(current ? { actorId: current } : {}),
+      actorIds: (combat.combatants?.contents ?? [])
+        .map((c) => c.actorId)
+        .filter((id): id is string => Boolean(id)),
+    });
+  };
+  Hooks.on('combatStart', (combat: FoundryCombat) => {
+    combatEvent(combat, 'started');
+  });
+  Hooks.on('updateCombat', (combat: FoundryCombat, changes: { round?: number; turn?: number }) => {
+    if (combat.round > 0 && ('round' in changes || 'turn' in changes)) combatEvent(combat, 'turn');
+  });
+  Hooks.on('deleteCombat', (combat: FoundryCombat) => {
+    combatEvent(combat, 'ended');
+  });
+
+  game?.socket?.on?.('disconnect', () => {
+    emit({ type: 'disconnected' });
+  });
   return true;
 }
