@@ -98,7 +98,7 @@ export interface FoundryWindow {
     system: { id: string; version?: string };
     user?: { id: string } | null;
     socket?: { connected?: boolean; on?(event: string, fn: () => void): void };
-    actors: { get(id: string): FoundryActor | undefined };
+    actors: { get(id: string): FoundryActor | undefined; contents?: FoundryActor[] };
     users: {
       contents: { id: string; name: string; isGM: boolean; character?: { id: string } | null }[];
     };
@@ -146,12 +146,20 @@ export function readStatus(): WorldStatus & { foundryVersion?: string; systemVer
 
 export function readUsers(): FoundryUser[] {
   const { game } = globalThis as unknown as FoundryWindow;
-  return (game?.users.contents ?? []).map((u) => ({
-    id: u.id,
-    name: u.name,
-    isGM: u.isGM,
-    ...(u.character?.id ? { characterId: u.character.id } : {}),
-  }));
+  const OWNER = 3;
+  // fichas de grupo, como a coterie ou o grupo de aventureiros, não são o personagem de ninguém
+  const GROUP_TYPES = new Set(['group', 'party', 'coterie', 'cell', 'pack']);
+  const actors = (game?.actors.contents ?? []).filter((a) => !GROUP_TYPES.has(a.type));
+  return (game?.users.contents ?? []).map((u) => {
+    const owned = u.isGM ? [] : actors.filter((a) => a.ownership[u.id] === OWNER);
+    return {
+      id: u.id,
+      name: u.name,
+      isGM: u.isGM,
+      ...(u.character?.id ? { characterId: u.character.id } : {}),
+      ...(owned.length > 0 ? { ownedActorIds: owned.map((a) => a.id) } : {}),
+    };
+  });
 }
 
 /**

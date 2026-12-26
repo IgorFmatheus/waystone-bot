@@ -51,14 +51,19 @@ export class CharacterService {
     return this.systems.create(table.systemId, this.foundry.client(table.instanceId));
   }
 
-  /** O personagem selecionado no usuário do Foundry, se houver. */
+  /**
+   * O personagem selecionado no usuário do Foundry. Sem seleção, a única ficha de que o
+   * usuário é dono, já que muitos mestres só dão a posse da ficha ao jogador.
+   */
   async mainCharacter(table: TableRow, foundryUserId: string): Promise<ActorData | undefined> {
     if (!(await this.isLive(table))) throw await this.notLive(table);
     const client = this.foundry.client(table.instanceId);
     const user = (await client.listUsers()).find((u) => u.id === foundryUserId);
-    if (!user?.characterId) return undefined;
+    const owned = user?.ownedActorIds ?? [];
+    const actorId = user?.characterId ?? (owned.length === 1 ? owned[0] : undefined);
+    if (!actorId) return undefined;
     try {
-      return await client.getActor(user.characterId);
+      return await client.getActor(actorId);
     } catch (error) {
       if (error instanceof ActorNotFoundError) return undefined;
       throw error;
@@ -107,7 +112,7 @@ export class CharacterService {
     const actor = await this.mainCharacter(table, link.foundryUserId);
     if (!actor) {
       throw new UserError(
-        `O usuário ${link.foundryUserName} não tem personagem selecionado no Foundry. Peça ao mestre.`,
+        `O usuário ${link.foundryUserName} não tem personagem selecionado no Foundry, nem é dono de uma única ficha. Peça ao mestre para selecionar o personagem na Configuração do Usuário.`,
       );
     }
     return actor.id;

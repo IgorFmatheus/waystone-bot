@@ -62,7 +62,12 @@ export class FakeFoundryClient implements FoundryClient {
 
   async listUsers(): Promise<FoundryUser[]> {
     if (!this.online) throw new WorldOfflineError();
-    return structuredClone(this.world.users);
+    return this.world.users.map((user) => {
+      const owned = user.isGM
+        ? []
+        : this.world.actors.filter((a) => a.ownerUserIds.includes(user.id)).map((a) => a.id);
+      return { ...structuredClone(user), ...(owned.length > 0 ? { ownedActorIds: owned } : {}) };
+    });
   }
 
   async getTrackedAttributes(actorType: string): Promise<string[]> {

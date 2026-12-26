@@ -68,6 +68,20 @@ describe('CharacterService', () => {
     await expect(service.mainCharacter(table, 'user-ana')).rejects.toThrow(/está fechado/);
   });
 
+  it('sem personagem selecionado, usa a única ficha de que o usuário é dono', async () => {
+    const carla = world.users.find((u) => u.id === 'user-carla');
+    if (carla) carla.characterId = undefined;
+    world.actors[1]?.ownerUserIds.push('user-carla');
+
+    await expect(service.mainCharacter(table, 'user-carla')).resolves.toMatchObject({
+      id: 'doran',
+    });
+
+    // com duas fichas, não dá para saber qual é a principal
+    world.actors[0]?.ownerUserIds.push('user-carla');
+    await expect(service.mainCharacter(table, 'user-carla')).resolves.toBeUndefined();
+  });
+
   it('lista os donos vinculados, incluindo personagens compartilhados', async () => {
     world.actors[0]?.ownerUserIds.push('user-bruno');
     activeLink('ana', 'user-ana');

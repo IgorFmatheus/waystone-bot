@@ -23,7 +23,7 @@ export class CharacterThreadsService {
     try {
       const actor = await this.characters.mainCharacter(table, link.foundryUserId);
       if (!actor) {
-        return `${link.foundryUserName} não tem personagem selecionado no Foundry; o tópico aparece com /panel depois que o mestre selecionar um.`;
+        return `${link.foundryUserName} não tem personagem selecionado no Foundry, nem é dono de uma única ficha. Quando o mestre selecionar o personagem na Configuração do Usuário, use /panel para criar o tópico.`;
       }
       const thread = await this.ensureThread(guild, table, actor);
       return `O painel de ${actor.name} está em ${thread.toString()}.`;
