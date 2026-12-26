@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  closeSheetInPage,
   installHooks,
+  openSheetInPage,
   isHealthy,
   readActor,
   readStatus,
@@ -118,6 +120,36 @@ describe('scripts da página do Foundry', () => {
 
   afterEach(() => {
     for (const key of KEYS) Reflect.deleteProperty(globalThis, key);
+  });
+
+  it('abre a ficha na aba pedida, no canto, e fecha depois do print', async () => {
+    const image = { complete: false };
+    const element = { id: 'VampireActorSheet-lucia', querySelectorAll: () => [image] };
+    const sheet = {
+      id: 'VampireActorSheet-lucia',
+      rendered: false,
+      element: null as typeof element | null,
+      render: vi.fn(() => {
+        sheet.rendered = true;
+        sheet.element = element;
+        setTimeout(() => (image.complete = true), 60);
+      }),
+      changeTab: vi.fn(),
+      setPosition: vi.fn(),
+      close: vi.fn(() => Promise.resolve()),
+    };
+    Object.assign(world.helena, { sheet });
+
+    await expect(openSheetInPage({ actorId: 'helena', tab: 'disciplines' })).resolves.toEqual({
+      elementId: 'VampireActorSheet-lucia',
+    });
+    expect(sheet.changeTab).toHaveBeenCalledWith('disciplines', 'primary', { force: true });
+    expect(sheet.setPosition).toHaveBeenCalledWith({ left: 0, top: 0 });
+    expect(image.complete).toBe(true);
+
+    await closeSheetInPage('helena');
+    expect(sheet.close).toHaveBeenCalledWith({ animate: false });
+    await expect(openSheetInPage({ actorId: 'ninguem' })).resolves.toEqual({ notFound: true });
   });
 
   it('lê o mundo e a saúde da sessão', () => {

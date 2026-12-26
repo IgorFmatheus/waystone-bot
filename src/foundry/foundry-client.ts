@@ -199,5 +199,10 @@ export interface FoundryClient {
   /** Rolagem pela API do sistema do mundo; falha se o sistema não for o do comando. */
   systemRoll(req: SystemRollCommand): Promise<RollResult>;
   updateActor(actorId: string, changes: ActorChanges): Promise<void>;
+  /**
+   * Imagem PNG da ficha do ator como o Foundry a desenha, na aba pedida; sem aba, a ficha
+   * como ela abre.
+   */
+  sheetImage(actorId: string, tab?: string): Promise<Buffer>;
   readonly events$: Observable<FoundryEvent>;
 }

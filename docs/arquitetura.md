@@ -216,6 +216,7 @@ export interface SystemAdapter {
   actions(actorId: string): Promise<SystemAction[]>; // ex.: teste de sangue
   runAction(actorId: string, actionId: string): Promise<string>;
   describeChatMessage(msg: ChatMessageData): ChatView; // cartão no Discord
+  sheetTabs(): SheetTab[]; // abas da ficha do Foundry que podem virar print
 }
 
 export class VampireAdapter extends GenericAdapter {
@@ -386,6 +387,7 @@ volumes:
 - **Imagem:** a oficial do Playwright, que não tem suporte oficial ao Alpine, com versão fixada e `shm_size: 1gb`.
 - **Memória:** limite de 6 GB no contêiner, dos 14 GB livres na VPS de 32 GB. Pela estimativa de até 800 MB por mundo, cabem cerca de 6 mundos simultâneos, a confirmar com medição.
 - **Canvas:** desabilitado no usuário do bot para poupar recursos; só volta se o bot enviar imagens do mapa.
+- **Imagens:** bloqueadas na sessão do bot, a não ser durante o print de uma ficha (**Ver no Foundry**). As fontes carregam, para os ícones aparecerem no print.
 - **Segredos:** token do Discord e senha do assistente de cada instância em variáveis de ambiente, fora do repositório.
 - **Health check:** confirma que cada mundo está pronto e refaz o login após queda, reinício ou troca de mundo. Cada sessão reinicia uma vez por dia, fora do horário de jogo.
 - **Atualizações:** versões do Foundry e do sistema fixadas; os testes dos adaptadores rodam em um mundo de teste antes de atualizar.

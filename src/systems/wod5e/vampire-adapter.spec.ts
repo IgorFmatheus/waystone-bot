@@ -24,16 +24,31 @@ describe('VampireAdapter', () => {
     const sheet = await setup().adapter.getSheet('lucia');
 
     expect(sheet.resources).toEqual([
-      { key: 'hunger', label: 'Fome', value: 2, max: 5 },
-      { key: 'health', label: 'Vitalidade', value: 4, max: 5, detail: '1 superficial, 0 agravado' },
+      { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2 } },
+      {
+        key: 'health',
+        label: 'Vitalidade',
+        value: 4,
+        max: 5,
+        detail: '1 superficial, 0 agravado',
+        track: { half: 1, tail: 0 },
+      },
       {
         key: 'willpower',
         label: 'Força de Vontade',
         value: 6,
         max: 6,
         detail: '0 superficial, 0 agravado',
+        track: { half: 0, tail: 0 },
       },
-      { key: 'humanity', label: 'Humanidade', value: 7, max: 10, detail: '1 Mancha' },
+      {
+        key: 'humanity',
+        label: 'Humanidade',
+        value: 7,
+        max: 10,
+        detail: '1 Mancha',
+        track: { lead: 7, half: 1 },
+      },
     ]);
     expect(sheet.sections.map((s) => s.label)).toEqual([
       'Atributos',
@@ -47,6 +62,30 @@ describe('VampireAdapter', () => {
       value: 'nível 2, 1 Teste de sangue',
       rollId: 'power.lucia-olhar',
     });
+  });
+
+  it('resume a ficha como a da V5: clã, geração e colunas', async () => {
+    const sheet = await setup().adapter.getSheet('lucia');
+
+    expect(sheet.subtitle).toBe('Vampiro · Toreador · 12ª geração · Predador: Sereia · Galerista');
+    expect(sheet.overview?.map((b) => [b.label, b.text.split('\n')])).toEqual([
+      ['Atributos físicos', ['Força ●●○○○', 'Destreza ●●●○○', 'Vigor ●●○○○']],
+      ['Atributos sociais', ['Carisma ●●●●○', 'Manipulação ●●●○○', 'Autocontrole ●●●○○']],
+      ['Atributos mentais', ['Inteligência ●●○○○', 'Raciocínio ●●●○○', 'Determinação ●●○○○']],
+      ['Habilidades físicas', ['Atletismo ●○○○○', 'Briga ●○○○○']],
+      ['Habilidades sociais', ['Etiqueta ●●○○○', 'Intuição ●●○○○', 'Persuasão ●●●○○']],
+      ['Habilidades mentais', ['—']],
+      [
+        'Disciplinas',
+        ['Auspícios ●●○○○', 'Presença ●●●○○ · Fascínio, Olhar Aterrorizante', 'Rapidez ●○○○○'],
+      ],
+    ]);
+    expect(sheet.overview?.filter((b) => b.inline)).toHaveLength(6);
+    expect(
+      setup()
+        .adapter.sheetTabs()
+        .map((t) => t.id),
+    ).toEqual(['stats', 'disciplines', 'blood', 'features', 'equipment']);
   });
 
   it('carniçais não têm Fome nem Teste de sangue', async () => {

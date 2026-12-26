@@ -111,14 +111,19 @@ Um perfil em JSON diz onde ficam os recursos e os campos da ficha de um sistema 
 
 `@caminho` lê o valor em `actor.system`. As rolagens aparecem no autocomplete do `/roll`, nas favoritas da tela de rolagem e no menu de cada aba da ficha. Um perfil inválido impede o bot de iniciar, com o motivo no log.
 
+### Ver no Foundry
+
+O botão **Ver no Foundry** do painel, em qualquer sistema, manda um print da ficha do personagem como o Foundry a desenha, só para quem tocou. A sessão do bot abre a ficha, tira o print e a fecha; enquanto isso, a página carrega as imagens, que no resto do tempo ficam bloqueadas para poupar memória. Precisa do mundo aberto, e os prints de um mundo saem um por vez. No modo fake, o print é uma imagem de exemplo.
+
 ### Vampiro: A Máscara (V5)
 
 Mundos com o sistema [World of Darkness 5e](https://foundryvtt.com/packages/wod5e) (`wod5e`) usam a especialização de Vampiro, testada com a versão 5.3 do sistema. As rolagens passam pela API do sistema, que publica o cartão no chat e aplica a Fome.
 
-- **Painel:** Fome, Vitalidade e Força de Vontade com o dano superficial e o agravado, e Humanidade com as Manchas. Em **Recursos**, − é um dano superficial e + cura um ponto, primeiro o superficial.
+- **Painel:** no formato da ficha da V5. Abaixo do nome, tipo, clã, geração, predador e conceito. Fome, Vitalidade, Força de Vontade e Humanidade em caixinhas (■ marcada, ◪ dano superficial ou Mancha, □ vazia). Atributos e habilidades em três colunas, Físicos, Sociais e Mentais, e as Disciplinas com os poderes. Em **Recursos**, − é um dano superficial e + cura um ponto, primeiro o superficial.
 - **Rolar:** abre a tela Parada: atributo, depois habilidade, Disciplina ou outro atributo, dificuldade, dados extras e modo. Os dados de Fome entram no lugar dos comuns, e o resultado vem em sucessos, com crítico, crítico confuso e falha bestial. A última parada fica nas favoritas do `/roll` e no **Repetir**.
 - **Ações** (botão no painel ou `/action`): Teste de sangue, Curar com sangue (pela Potência do Sangue), Teste de Remorso, usar um poder (Testes de sangue do custo, rerrolados quando a Potência permite, e a parada do poder), dano agravado e receber uma Mancha.
 - **Ficha:** atributos, habilidades e Disciplinas em pontos, com os poderes; os poderes podem ser rolados pelo menu da aba.
+- **Ver no Foundry:** um print da ficha como o Foundry a desenha, só para quem tocou, com botões para as abas Atributos, Disciplinas, Sangue, Vantagens e Equipamento. Anotações, biografia, experiência e configurações ficam de fora. A imagem não é clicável, e cada print leva alguns segundos.
 
 Ainda não entram: modificadores situacionais do sistema, Surto de Sangue e rerrolagem com Força de Vontade; use os dados extras da tela ou o Foundry. Carniçais usam as mesmas regras, sem Fome.
 

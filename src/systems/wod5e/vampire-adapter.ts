@@ -28,12 +28,23 @@ import type {
   PoolTrait,
   RollOption,
   RollRequest,
+  SheetBlock,
   SheetResource,
   SheetSection,
+  SheetTab,
   SheetView,
   SystemAction,
 } from '../core/system-adapter.js';
-import { ATTRIBUTES, DISCIPLINES, dots, fallbackLabel, SKILLS } from './labels.js';
+import {
+  ACTOR_TYPES,
+  ATTRIBUTE_COLUMNS,
+  ATTRIBUTES,
+  DISCIPLINES,
+  dots,
+  fallbackLabel,
+  SKILL_COLUMNS,
+  SKILLS,
+} from './labels.js';
 
 const GROUPS = {
   a: { path: 'attributes', labels: ATTRIBUTES },
@@ -45,6 +56,17 @@ type Group = keyof typeof GROUPS;
 
 const TRACKS = { health: 'Vitalidade', willpower: 'Força de Vontade' } as const;
 
+/** Itens que já aparecem na linha sob o nome ou nas Disciplinas, e não na lista de itens. */
+const HEADER_ITEMS = new Set(['power', 'clan', 'predatorType']);
+
+const SHEET_TABS: SheetTab[] = [
+  { id: 'stats', label: 'Atributos' },
+  { id: 'disciplines', label: 'Disciplinas' },
+  { id: 'blood', label: 'Sangue' },
+  { id: 'features', label: 'Vantagens' },
+  { id: 'equipment', label: 'Equipamento' },
+];
+
 /**
  * Vampiro: A Máscara 5ª edição, no sistema wod5e. Rola paradas de atributo + habilidade ou
  * Disciplina pela API do sistema, que aplica a Fome; mostra Fome, Vitalidade, Força de
@@ -55,21 +77,29 @@ export class VampireAdapter extends GenericAdapter {
   static readonly SYSTEM_ID = 'wod5e';
 
   override capabilities(): Capability[] {
-    return ['sheet', 'dicePool', 'namedRolls', 'resources', 'items', 'actions'];
+    return ['sheet', 'dicePool', 'namedRolls', 'resources', 'items', 'actions', 'sheetImage'];
+  }
+
+  /** Abas da ficha do wod5e; anotações, biografia, experiência e configurações ficam de fora. */
+  override sheetTabs(): SheetTab[] {
+    return SHEET_TABS;
   }
 
   override async getSheet(actorId: string): Promise<SheetView> {
     const actor = await this.foundry.getActor(actorId);
+    const tagline = subtitle(actor);
     return {
       actorId: actor.id,
       name: actor.name,
       ...(actor.img ? { img: actor.img } : {}),
+      ...(tagline ? { subtitle: tagline } : {}),
       resources: this.trackResources(actor),
+      overview: overview(actor),
       sections: [
         traitSection('Atributos', actor, 'a', true),
         traitSection('Habilidades', actor, 's', false),
         disciplineSection(actor),
-        ...itemSections({ items: actor.items.filter((i) => i.type !== 'power') }),
+        ...itemSections({ items: actor.items.filter((i) => !HEADER_ITEMS.has(i.type)) }),
       ].filter((s) => s.rows.length > 0),
     };
   }
@@ -209,6 +239,7 @@ export class VampireAdapter extends GenericAdapter {
         label: 'Fome',
         value: num(system, 'hunger.value'),
         max: num(system, 'hunger.max', 5),
+        track: { lead: num(system, 'hunger.value') },
       });
     }
     for (const key of ['health', 'willpower'] as const) {
@@ -219,6 +250,7 @@ export class VampireAdapter extends GenericAdapter {
         value: remaining(track),
         max: track.max,
         detail: `${String(track.superficial)} superficial, ${String(track.aggravated)} agravado`,
+        track: { half: track.superficial, tail: track.aggravated },
       });
     }
     const stains = num(system, 'humanity.stains');
@@ -227,6 +259,7 @@ export class VampireAdapter extends GenericAdapter {
       label: 'Humanidade',
       value: num(system, 'humanity.value'),
       max: 10,
+      track: { lead: num(system, 'humanity.value'), half: stains },
       ...(stains > 0 ? { detail: `${String(stains)} ${stains === 1 ? 'Mancha' : 'Manchas'}` } : {}),
     });
     return resources;
@@ -386,6 +419,79 @@ function num(system: Record<string, unknown>, path: string, fallback = 0): numbe
     node = (node as Record<string, unknown>)[key];
   }
   return typeof node === 'number' && Number.isFinite(node) ? node : fallback;
+}
+
+function str(system: Record<string, unknown>, path: string): string {
+  let node: unknown = system;
+  for (const key of path.split('.')) {
+    if (typeof node !== 'object' || node === null) return '';
+    node = (node as Record<string, unknown>)[key];
+  }
+  return typeof node === 'string' ? node.trim() : '';
+}
+
+/** "Vampiro · Toreador · 12ª geração · Predador: Sereia · Galerista" */
+function subtitle(actor: ActorData): string | undefined {
+  const parts: string[] = [];
+  const type = ACTOR_TYPES[actor.type];
+  if (type) parts.push(type);
+  const clan = actor.items.find((i) => i.type === 'clan')?.name;
+  if (clan) parts.push(clan);
+  const generation =
+    str(actor.system, 'headers.generation') || str(actor.system, 'blood.generation');
+  if (generation) {
+    parts.push(/^\d+$/.test(generation) ? `${generation}ª geração` : `Geração ${generation}`);
+  }
+  const predator = actor.items.find((i) => i.type === 'predatorType')?.name;
+  if (predator) parts.push(`Predador: ${predator}`);
+  const concept = str(actor.system, 'headers.concept');
+  if (concept) parts.push(concept);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/** O resumo do painel, como a ficha da V5: atributos e habilidades em três colunas. */
+function overview(actor: ActorData): SheetBlock[] {
+  const attributes = traits(actor, 'a');
+  const skills = traits(actor, 's').filter((t) => t.value > 0);
+  const known = new Set<string>(SKILL_COLUMNS.flatMap((c) => c.keys.map((k) => `s_${k}`)));
+  const line = (t: PoolTrait) => `${t.label} ${dots(t.value)}`;
+  const column = (list: PoolTrait[]) => (list.length > 0 ? list.map(line).join('\n') : '—');
+  const blocks: SheetBlock[] = [
+    ...ATTRIBUTE_COLUMNS.map((c) => ({
+      label: `Atributos ${c.label.toLowerCase()}`,
+      text: column(
+        attributes.filter((t) => (c.keys as readonly string[]).includes(t.key.slice(2))),
+      ),
+      inline: true,
+    })),
+    ...SKILL_COLUMNS.map((c, i) => ({
+      label: `Habilidades ${c.label.toLowerCase()}`,
+      text: column(
+        skills.filter(
+          (t) =>
+            (c.keys as readonly string[]).includes(t.key.slice(2)) ||
+            // habilidades criadas pelo mestre entram na última coluna
+            (i === SKILL_COLUMNS.length - 1 && !known.has(t.key)),
+        ),
+      ),
+      inline: true,
+    })),
+  ];
+  const disciplines = traits(actor, 'd').filter((t) => t.value > 0);
+  if (disciplines.length > 0) {
+    blocks.push({
+      label: 'Disciplinas',
+      text: disciplines
+        .map((d) => {
+          const names = powers(actor)
+            .filter((p) => p.system?.discipline === d.key.slice(2))
+            .map((p) => p.name);
+          return names.length > 0 ? `${line(d)} · ${names.join(', ')}` : line(d);
+        })
+        .join('\n'),
+    });
+  }
+  return blocks;
 }
 
 function clamp(value: number, min: number, max: number): number {
