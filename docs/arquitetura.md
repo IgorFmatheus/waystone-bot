@@ -208,11 +208,11 @@ export interface SystemAdapter {
   capabilities(): Capability[];
   getSheet(actorId: string): Promise<SheetView>;
   listRolls(actorId: string): Promise<RollOption[]>;
+  favorites(): RollOption[]; // sugeridas na tela de rolagem
   roll(actorId: string, req: RollRequest): Promise<RollResult>;
   updateResource(actorId: string, key: string, delta: number): Promise<void>;
   actions(): SystemAction[]; // ex.: teste de sangue
   describeChatMessage(msg: ChatMessageData): ChatView; // cartão no Discord
-  describeEvent(event: ActorEvent): HistoryEntry | undefined; // linha do histórico
 }
 
 @FoundrySystem('wod5e')
@@ -222,6 +222,8 @@ export class VampireV5Adapter extends GenericAdapter {
 ```
 
 As `capabilities` definem quais botões aparecem no Discord, que assim nunca oferece algo sem suporte no sistema.
+
+O histórico é montado fora dos adaptadores, a partir dos eventos do Foundry e do `describeChatMessage`; uma especialização detalha as linhas pelo cartão do chat.
 
 ### Comandos do Discord
 
