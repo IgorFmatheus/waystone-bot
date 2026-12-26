@@ -10,7 +10,7 @@ import { SheetCacheRepository } from '../../persistence/sheet-cache.repository.j
 import { TablesRepository } from '../../persistence/tables.repository.js';
 import { inMemoryDatabase, tableRow } from '../../persistence/testing.js';
 import { SystemRegistry } from '../../systems/core/system-registry.js';
-import { CharacterService } from './character.service.js';
+import { CharacterService, portraitUrl } from './character.service.js';
 
 describe('CharacterService', () => {
   let world: ReturnType<typeof sampleWorld>;
@@ -33,7 +33,10 @@ describe('CharacterService', () => {
   beforeEach(() => {
     world = sampleWorld();
     client = new FakeFoundryClient(world);
-    const connections = { client: () => client } as unknown as FoundryConnections;
+    const connections = {
+      client: () => client,
+      instance: () => ({ url: 'https://foundry.example' }),
+    } as unknown as FoundryConnections;
     const database = inMemoryDatabase();
     links = new LinksRepository(database);
     threads = new CharacterThreadsRepository(database);
@@ -138,6 +141,21 @@ describe('CharacterService', () => {
       lastRoll: { formula: '1d20 + 3', total: 17 },
     });
     expect(panel.capabilities).toContain('formulaRoll');
+  });
+
+  it('monta o endereço do retrato pelo Foundry, só em https e sem SVG', () => {
+    expect(portraitUrl('worlds/rio/lydia.webp', 'https://foundry.example')).toBe(
+      'https://foundry.example/worlds/rio/lydia.webp',
+    );
+    expect(portraitUrl('worlds/rio/lydia.webp', 'https://exemplo.com/foundry/')).toBe(
+      'https://exemplo.com/foundry/worlds/rio/lydia.webp',
+    );
+    expect(portraitUrl('https://cdn.example/l.png', 'http://localhost:30000')).toBe(
+      'https://cdn.example/l.png',
+    );
+    expect(portraitUrl('worlds/rio/lydia.webp', 'http://localhost:30000')).toBeUndefined();
+    expect(portraitUrl('icons/svg/mystery-man.svg', 'https://foundry.example')).toBeUndefined();
+    expect(portraitUrl(undefined, 'https://foundry.example')).toBeUndefined();
   });
 
   describe('com o mundo fechado', () => {

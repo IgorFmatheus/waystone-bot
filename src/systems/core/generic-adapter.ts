@@ -1,5 +1,5 @@
 import { parseFormula } from '../../dice/formula.js';
-import { firstHeading, htmlToText } from '../../common/html.js';
+import { firstHeading, htmlToText, itemDescription } from '../../common/html.js';
 import type {
   ActorData,
   ChatMessageData,
@@ -142,7 +142,10 @@ export function itemSections(actor: Pick<ActorData, 'items'>): SheetSection[] {
   const byType = Map.groupBy(actor.items, (item) => item.type);
   return [...byType].map(([type, items]) => ({
     label: capitalize(type),
-    rows: items.map((item) => ({ label: item.name, value: '' })),
+    rows: items.map((item) => {
+      const description = itemDescription(item.description);
+      return { label: item.name, value: '', ...(description ? { description } : {}) };
+    }),
   }));
 }
 

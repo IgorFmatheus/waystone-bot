@@ -30,6 +30,7 @@
     "@nestjs/common": "^12.7.6",
     "@nestjs/config": "^12.1.2",
     "@nestjs/core": "^12.7.6",
+    "@resvg/resvg-js": "2.6.2",
     "better-sqlite3": "^13.2.0",
     "discord.js": "^14.29.0",
     "drizzle-orm": "^0.45.4",

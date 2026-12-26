@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeFoundryClient } from '../../foundry/fake/fake-foundry-client.js';
 import { vampireWorld } from '../../foundry/fake/sample-world.js';
 import type { FoundryConnections } from '../../foundry/foundry-connections.js';
@@ -22,19 +22,38 @@ function setup(owner = true) {
   } as unknown as CharacterService;
   const connections = { client: () => client } as unknown as FoundryConnections;
   const table = { ...tableRow({ systemId: 'wod5e' }), id: 1 } as TableRow;
-  return { service: new SheetImageService(characters, connections, new WorldQueue()), table };
+  return {
+    service: new SheetImageService(characters, connections, new WorldQueue()),
+    table,
+    client,
+  };
 }
 
 describe('SheetImageService', () => {
-  it('tira o print da primeira aba quando nenhuma é pedida', async () => {
+  it('tira o print da aba pedida', async () => {
     const { service, table } = setup();
+
+    const image = await service.capture(table, 'lucia', ana, 'disciplines');
+
+    expect(image.actorName).toBe('Lúcia');
+    expect(image.tab?.id).toBe('disciplines');
+    expect(image.tabs).toHaveLength(7);
+    expect(image.png.subarray(1, 4).toString('ascii')).toBe('PNG');
+  });
+
+  it('oferece só as abas que a ficha do Foundry tem', async () => {
+    const { service, table, client } = setup();
+    vi.spyOn(client, 'sheetImage').mockResolvedValue({
+      png: Buffer.from('png'),
+      tabs: ['stats', 'disciplines', 'biography'],
+      active: 'stats',
+    });
 
     const image = await service.capture(table, 'lucia', ana);
 
-    expect(image.actorName).toBe('Lúcia');
-    expect(image.tab?.id).toBe('stats');
-    expect(image.tabs).toHaveLength(5);
-    expect(image.png.subarray(1, 4).toString('ascii')).toBe('PNG');
+    // a biografia existe na ficha, mas o adaptador não a libera
+    expect(image.tabs.map((t) => t.id)).toEqual(['stats', 'disciplines']);
+    expect(image.tab?.label).toBe('Atributos');
   });
 
   it('recusa abas que o adaptador não oferece e quem não é dono', async () => {
