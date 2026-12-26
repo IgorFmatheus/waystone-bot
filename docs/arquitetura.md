@@ -211,14 +211,19 @@ export interface SystemAdapter {
   favorites(): RollOption[]; // sugeridas na tela de rolagem
   roll(actorId: string, req: RollRequest): Promise<RollResult>;
   updateResource(actorId: string, key: string, delta: number): Promise<void>;
-  actions(): SystemAction[]; // ex.: teste de sangue
+  describeRoll(actorId: string, rollId: string): Promise<string | undefined>;
+  dicePool(actorId: string): Promise<DicePoolOptions>; // ex.: atributo + habilidade
+  actions(actorId: string): Promise<SystemAction[]>; // ex.: teste de sangue
+  runAction(actorId: string, actionId: string): Promise<string>;
   describeChatMessage(msg: ChatMessageData): ChatView; // cartão no Discord
 }
 
-@FoundrySystem('wod5e')
-export class VampireV5Adapter extends GenericAdapter {
+export class VampireAdapter extends GenericAdapter {
   // sobrescreve só o que for diferente
 }
+
+// systems.module.ts: cada especialização entra no registro pelo game.system.id
+new SystemRegistry(new Map([['wod5e', (foundry) => new VampireAdapter(foundry, 'wod5e')]]), perfis);
 ```
 
 As `capabilities` definem quais botões aparecem no Discord, que assim nunca oferece algo sem suporte no sistema.
@@ -265,6 +270,8 @@ Para a V5, o adaptador usa o sistema [World of Darkness 5e](https://foundryvtt.c
 | Gastar Força de Vontade na rolagem | `willpowerDamage`                                                |
 
 A ficha no Discord mostra Fome, Vitalidade, Força de Vontade, Humanidade, atributos, habilidades e Disciplinas.
+
+A API não devolve a rolagem, então a sessão do bot marca a mensagem criada no `preCreateChatMessage` e a lê no `createChatMessage`. A parada escolhida no Discord vira um id de rolagem (`p.<atributo>.<segunda>.<dificuldade>.<modificador>`), e assim passa pelo mesmo caminho das rolagens com nome: favoritas, Repetir e histórico. A Potência do Sangue define a cura com sangue e quais poderes têm o Teste de sangue rerrolado, como no sistema.
 
 Para a V20, o sistema é o [World of Darkness 20th](https://foundryvtt.com/packages/worldofdarkness) (`worldofdarkness`). A versão compatível com o Foundry v13 e a API dele ainda precisam ser verificadas.
 
