@@ -93,7 +93,8 @@ export function vampireWorld(): FakeWorld {
           health: { max: 5, superficial: 1, aggravated: 0, value: 4 },
           willpower: { max: 6, superficial: 0, aggravated: 0, value: 6 },
           humanity: { value: 7, stains: 1 },
-          blood: { potency: 1, generation: '12' },
+          blood: { potency: 1, generation: '' },
+          headers: { generation: '12', concept: 'Galerista' },
           attributes,
           skills: dots({ athletics: 1, brawl: 1, etiquette: 2, insight: 2, persuasion: 3 }),
           disciplines: dots({ auspex: 2, presence: 3, celerity: 1 }),
@@ -120,6 +121,8 @@ export function vampireWorld(): FakeWorld {
             },
           },
           { id: 'lucia-celular', name: 'Celular', type: 'gear', system: {} },
+          { id: 'lucia-cla', name: 'Toreador', type: 'clan', system: {} },
+          { id: 'lucia-predador', name: 'Sereia', type: 'predatorType', system: {} },
         ],
       },
       {

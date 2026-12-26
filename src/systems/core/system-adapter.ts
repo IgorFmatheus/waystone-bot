@@ -14,7 +14,9 @@ export type Capability =
   | 'namedRolls'
   | 'resources'
   | 'items'
-  | 'actions';
+  | 'actions'
+  /** Imagem da ficha como o Foundry a desenha, capturada pela sessão do bot. */
+  | 'sheetImage';
 
 export interface SheetResource {
   key: string;
@@ -23,6 +25,25 @@ export interface SheetResource {
   max?: number;
   /** Complemento mostrado junto da barra, como o dano superficial e o agravado. */
   detail?: string;
+  /**
+   * Caixinhas no lugar da barra, como nas fichas de World of Darkness: `lead` marcadas no
+   * começo, `half` meio marcadas e `tail` marcadas no fim; as outras ficam vazias.
+   */
+  track?: { lead?: number; half?: number; tail?: number };
+}
+
+/** Bloco do resumo da ficha no painel, como uma coluna de atributos. */
+export interface SheetBlock {
+  label: string;
+  text: string;
+  /** Blocos lado a lado, em até três colunas no Discord. */
+  inline?: boolean;
+}
+
+/** Aba da ficha do Foundry que pode virar imagem. */
+export interface SheetTab {
+  id: string;
+  label: string;
 }
 
 export interface SheetSection {
@@ -34,7 +55,11 @@ export interface SheetView {
   actorId: string;
   name: string;
   img?: string;
+  /** Linha sob o nome, como "Vampiro · Toreador · 12ª geração". */
+  subtitle?: string;
   resources: SheetResource[];
+  /** Resumo no painel, no formato da ficha do sistema; sem ele, o painel mostra só os recursos. */
+  overview?: SheetBlock[];
   sections: SheetSection[];
 }
 
@@ -112,4 +137,9 @@ export interface SystemAdapter {
   runAction(actorId: string, actionId: string): Promise<string>;
   /** Cartão de uma mensagem do chat; especializações detalham, como os sucessos em Vampiro. */
   describeChatMessage(message: ChatMessageData): ChatView;
+  /**
+   * Abas da ficha do Foundry que podem virar imagem; vazio é a ficha como ela abre. Abas
+   * com anotações, biografia ou configurações ficam de fora.
+   */
+  sheetTabs(): SheetTab[];
 }

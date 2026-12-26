@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PanelData } from '../../application/characters/character.service.js';
 import type { TableRow } from '../../persistence/schema.js';
 import type { SheetView } from '../../systems/core/system-adapter.js';
-import { bar, panelMessage, resourceLines, sheetMessage } from './panel.render.js';
+import { bar, boxes, panelMessage, resourceLines, sheetMessage } from './panel.render.js';
 
 const SHEET: SheetView = {
   actorId: 'helena',
@@ -195,5 +195,42 @@ describe('painel de sistemas com parada e ações', () => {
       'panel/sheet/3/helena',
       'panel/history/3/helena',
     ]);
+  });
+});
+
+describe('ficha no formato do sistema', () => {
+  it('desenha caixinhas: marcadas, vazias e meio marcadas', () => {
+    expect(boxes(5, { lead: 2 })).toBe('■■□□□');
+    expect(boxes(5, { half: 1, tail: 1 })).toBe('□□□◪■');
+    expect(boxes(10, { lead: 7, half: 1 })).toBe('■■■■■■■□□◪');
+    expect(boxes(3, { lead: 5, half: 2 })).toBe('■■■');
+  });
+
+  it('mostra a linha do clã, as colunas e o Ver no Foundry', () => {
+    const vampire: SheetView = {
+      ...SHEET,
+      subtitle: 'Vampiro · Toreador',
+      resources: [{ key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2 } }],
+      overview: [
+        { label: 'Atributos físicos', text: 'Força ●●○○○', inline: true },
+        { label: 'Disciplinas', text: 'Presença ●●●○○' },
+      ],
+    };
+    const { embed, components } = json(
+      panelMessage(
+        panel({ sheet: vampire, capabilities: ['sheet', 'dicePool', 'resources', 'sheetImage'] }),
+      ),
+    );
+
+    expect(embed.description).toBe('Vampiro · Toreador\nMundo online\n\n**Fome** 2 / 5\n■■□□□');
+    expect(embed.fields).toEqual([
+      { name: 'Atributos físicos', value: 'Força ●●○○○', inline: true },
+      { name: 'Disciplinas', value: 'Presença ●●●○○', inline: false },
+    ]);
+    expect(components.at(-1)).toMatchObject({
+      custom_id: 'panel/foundry/3/helena',
+      label: 'Ver no Foundry',
+      disabled: false,
+    });
   });
 });

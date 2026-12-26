@@ -16,6 +16,7 @@ import {
   type SystemRollCommand,
   type WorldStatus,
 } from '../foundry-client.js';
+import { placeholderPng } from './placeholder-png.js';
 import { sampleWorld, type FakeWorld } from './sample-world.js';
 
 /** Usuário do Foundry com que o bot simulado entra; as mudanças dele vêm do próprio bot. */
@@ -169,6 +170,15 @@ export class FakeFoundryClient implements FoundryClient {
       }
     }
     this.events.next({ type: 'actorUpdated', actorId, userId: FAKE_BOT_USER_ID });
+  }
+
+  sheetImage(actorId: string, tab?: string): Promise<Buffer> {
+    try {
+      const actor = this.findActor(actorId);
+      return Promise.resolve(placeholderPng(`${actor.id}/${tab ?? ''}`));
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
   }
 
   private findActor(actorId: string): ActorData {

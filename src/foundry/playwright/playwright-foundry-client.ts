@@ -16,7 +16,9 @@ import {
   type WorldStatus,
 } from '../foundry-client.js';
 import {
+  closeSheetInPage,
   installHooks,
+  openSheetInPage,
   isHealthy,
   readActor,
   readStatus,
@@ -59,7 +61,15 @@ class NoActiveWorldError extends Error {
 }
 
 /** Tipos de arquivo que o bot não precisa: sem eles a sessão gasta menos memória e rede. */
-const BLOCKED = new Set(['image', 'media', 'font']);
+/**
+ * Imagens e mídia não carregam, para a sessão gastar menos; as imagens entram só enquanto o
+ * bot tira o print de uma ficha. As fontes carregam sempre, porque uma fonte recusada não é
+ * pedida de novo, e sem elas os ícones da ficha somem do print.
+ */
+const BLOCKED = new Set(['image', 'media']);
+
+/** Tamanho da tela da sessão; fichas altas cabem inteiras no print. */
+const VIEWPORT = { width: 1280, height: 1000 };
 
 /**
  * Sessão real com uma instância do Foundry: um contexto do Chromium logado como o usuário
@@ -86,6 +96,8 @@ export class PlaywrightFoundryClient implements FoundryClient {
   private lastProblem = '';
   private retryTimer: NodeJS.Timeout | undefined;
   private healthTimer: NodeJS.Timeout | undefined;
+  /** Prints de ficha em andamento; enquanto houver, as imagens carregam. */
+  private capturing = 0;
   private readonly pending = new Map<string, { timer: NodeJS.Timeout; userId?: string }>();
 
   constructor(private readonly options: PlaywrightClientOptions) {
@@ -203,6 +215,27 @@ export class PlaywrightFoundryClient implements FoundryClient {
     if ('notFound' in result) throw new ActorNotFoundError(actorId);
   }
 
+  async sheetImage(actorId: string, tab?: string): Promise<Buffer> {
+    return this.call(async (page) => {
+      this.capturing += 1;
+      try {
+        const opened = await page.evaluate(openSheetInPage, { actorId, ...(tab ? { tab } : {}) });
+        if ('notFound' in opened) throw new ActorNotFoundError(actorId);
+        return await page
+          .locator(`[id="${opened.elementId}"]`)
+          .screenshot({ type: 'png', animations: 'disabled' });
+      } finally {
+        this.capturing -= 1;
+        await page.evaluate(closeSheetInPage, actorId).catch(() => undefined);
+      }
+    });
+  }
+
+  private blocks(resourceType: string): boolean {
+    if (resourceType === 'image' && this.capturing > 0) return false;
+    return BLOCKED.has(resourceType);
+  }
+
   private async call<R>(run: (page: Page) => Promise<R>): Promise<R> {
     const page = this.page;
     if (!page || !this.status.online) throw new WorldOfflineError();
@@ -233,14 +266,14 @@ export class PlaywrightFoundryClient implements FoundryClient {
 
   private async open(): Promise<void> {
     const browser = await this.options.browser();
-    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport: VIEWPORT });
     this.context = context;
     // o canvas é uma configuração do cliente, guardada no localStorage
     await context.addInitScript(() => {
       localStorage.setItem('core.noCanvas', 'true');
     });
     await context.route('**/*', (route) =>
-      BLOCKED.has(route.request().resourceType()) ? route.abort() : route.continue(),
+      this.blocks(route.request().resourceType()) ? route.abort() : route.continue(),
     );
     const page = await context.newPage();
     page.setDefaultTimeout(this.timeoutMs);

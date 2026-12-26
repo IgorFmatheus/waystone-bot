@@ -30,6 +30,25 @@ interface FoundryActor extends FoundryDocument {
   };
   update(changes: Record<string, unknown>): Promise<unknown>;
   getRollData(): Record<string, unknown>;
+  sheet?: FoundrySheet | null;
+}
+
+/** O pouco do DOM que os scripts usam; o projeto não inclui os tipos do navegador. */
+interface PageElement {
+  id: string;
+  querySelectorAll(selector: string): ArrayLike<{ complete: boolean }>;
+}
+
+/** Ficha do ator: ApplicationV2 no Foundry 13, ou a Application antiga em sistemas legados. */
+interface FoundrySheet {
+  id: string;
+  rendered?: boolean;
+  element?: PageElement | { 0?: PageElement } | null;
+  render(force: boolean): unknown;
+  close(options?: { animate?: boolean }): Promise<unknown>;
+  setPosition?(position: { left?: number; top?: number }): unknown;
+  changeTab?(tab: string, group: string, options?: { force?: boolean }): void;
+  _tabs?: { activate(tab: string): void }[];
 }
 
 interface DiceTerm {
@@ -332,6 +351,48 @@ export async function wod5eRollInPage(args: {
  * o próprio ator, seus itens e efeitos, uma macro ou um módulo de automação. O chat vai
  * inteiro, para o espelhamento e o histórico, e o combate, para organizar o histórico.
  */
+/**
+ * Abre a ficha do ator na sessão do bot, no canto da tela e na aba pedida, e espera as
+ * imagens carregarem; devolve o id do elemento para o print.
+ */
+export async function openSheetInPage(args: {
+  actorId: string;
+  tab?: string;
+}): Promise<{ elementId: string } | NotFound> {
+  const { game } = globalThis as unknown as FoundryWindow;
+  const sheet = game?.actors.get(args.actorId)?.sheet;
+  if (!sheet) return { notFound: true };
+  await sheet.render(true);
+  const deadline = Date.now() + 5000;
+  const element = () => {
+    const el = sheet.element;
+    if (!el) return null;
+    return 'querySelectorAll' in el ? el : (el[0] ?? null);
+  };
+  while (!element() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (args.tab) {
+    if (sheet.changeTab) sheet.changeTab(args.tab, 'primary', { force: true });
+    else sheet._tabs?.[0]?.activate(args.tab);
+  }
+  sheet.setPosition?.({ left: 0, top: 0 });
+  const root = element();
+  if (!root) return { notFound: true };
+  const images = Array.from(root.querySelectorAll('img'));
+  while (images.some((img) => !img.complete) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (!root.id) root.id = `waystone-sheet-${args.actorId}`;
+  return { elementId: root.id };
+}
+
+export async function closeSheetInPage(actorId: string): Promise<void> {
+  const { game } = globalThis as unknown as FoundryWindow;
+  const sheet = game?.actors.get(actorId)?.sheet;
+  if (sheet?.rendered) await sheet.close({ animate: false });
+}
+
 export function installHooks(): boolean {
   const w = globalThis as unknown as FoundryWindow;
   const { Hooks, game } = w;

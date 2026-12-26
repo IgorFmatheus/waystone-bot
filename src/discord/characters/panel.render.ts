@@ -17,6 +17,7 @@ export const PANEL_IDS = {
   resources: 'panel/resources',
   history: 'panel/history',
   actions: 'panel/actions',
+  foundry: 'panel/foundry',
   sheet: 'panel/sheet',
   items: 'panel/items',
   section: 'sheet/section',
@@ -25,6 +26,8 @@ export const PANEL_IDS = {
 const ACCENT = 0xd9682b;
 const BAR_SIZE = 10;
 const MAX_DESCRIPTION = 4000;
+const MAX_FIELDS = 25;
+const MAX_BOXES = 20;
 
 /** Barra em texto, como no protótipo: ▰▰▰▰▰▰▰▱▱▱. */
 export function bar(value: number, max: number): string {
@@ -33,12 +36,28 @@ export function bar(value: number, max: number): string {
   return '▰'.repeat(filled) + '▱'.repeat(BAR_SIZE - filled);
 }
 
+/**
+ * Caixinhas das fichas de World of Darkness: ■ marcada, ◪ meio marcada (dano superficial,
+ * Mancha) e □ vazia, como ■■□□□ para Fome 2 ou □□□◪■ para Vitalidade com dano.
+ */
+export function boxes(max: number, track: NonNullable<SheetResource['track']>): string {
+  const size = Math.min(Math.max(max, 0), MAX_BOXES);
+  const fit = (n: number | undefined, room: number) => Math.min(Math.max(n ?? 0, 0), room);
+  const lead = fit(track.lead, size);
+  const tail = fit(track.tail, size - lead);
+  const half = fit(track.half, size - lead - tail);
+  return (
+    '■'.repeat(lead) + '□'.repeat(size - lead - half - tail) + '◪'.repeat(half) + '■'.repeat(tail)
+  );
+}
+
 export function resourceLines(resources: SheetResource[]): string[] {
   return resources.map((r) => {
+    const gauge = r.max === undefined ? '' : r.track ? boxes(r.max, r.track) : bar(r.value, r.max);
     const line =
       r.max === undefined
         ? `**${r.label}** ${r.value}`
-        : `**${r.label}** ${r.value} / ${r.max}\n${bar(r.value, r.max)}`;
+        : `**${r.label}** ${r.value} / ${r.max}\n${gauge}`;
     return r.detail ? `${line} ${r.detail}` : line;
   });
 }
@@ -56,7 +75,10 @@ function publicImage(img: string | undefined): string | undefined {
 /** Painel fixado no tópico: recursos e os botões de acesso. */
 export function panelMessage(panel: PanelData): BaseMessageOptions {
   const { sheet, table } = panel;
-  const lines = [panel.online || !sheet.savedAt ? 'Mundo online' : offlineNotice(sheet.savedAt)];
+  const lines = [
+    ...(sheet.subtitle ? [sheet.subtitle] : []),
+    panel.online || !sheet.savedAt ? 'Mundo online' : offlineNotice(sheet.savedAt),
+  ];
   if (sheet.resources.length > 0) lines.push('', ...resourceLines(sheet.resources));
 
   const embed = new EmbedBuilder()
@@ -65,6 +87,14 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
     .setDescription(lines.join('\n').slice(0, MAX_DESCRIPTION));
   const image = publicImage(sheet.img);
   if (image) embed.setThumbnail(image);
+  // o resumo no formato da ficha do sistema, com colunas lado a lado
+  for (const block of (sheet.overview ?? []).slice(0, MAX_FIELDS)) {
+    embed.addFields({
+      name: block.label.slice(0, 256),
+      value: block.text.slice(0, 1024) || '—',
+      inline: block.inline ?? false,
+    });
+  }
   if (panel.lastRoll) {
     embed.setFooter({
       text: `Última rolagem: ${panel.lastRoll.total} em ${panel.lastRoll.formula}`,
@@ -95,6 +125,10 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
     view.push(button(PANEL_IDS.items, 'Itens'));
   }
   view.push(button(PANEL_IDS.history, 'Histórico'));
+  // o Foundry desenha a ficha na hora, então precisa do mundo aberto
+  if (panel.capabilities.includes('sheetImage')) {
+    view.push(action(PANEL_IDS.foundry, 'Ver no Foundry'));
+  }
   return {
     embeds: [embed],
     components: [play, view]

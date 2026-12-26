@@ -15,6 +15,7 @@ import type {
   RollRequest,
   SheetResource,
   SheetSection,
+  SheetTab,
   SheetView,
   SystemAdapter,
   SystemAction,
@@ -36,7 +37,11 @@ export class GenericAdapter implements SystemAdapter {
   ) {}
 
   capabilities(): Capability[] {
-    return ['sheet', 'formulaRoll', 'resources', 'items'];
+    return ['sheet', 'formulaRoll', 'resources', 'items', 'sheetImage'];
+  }
+
+  sheetTabs(): SheetTab[] {
+    return [];
   }
 
   async getSheet(actorId: string): Promise<SheetView> {
