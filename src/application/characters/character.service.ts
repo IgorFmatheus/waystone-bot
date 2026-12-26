@@ -1,17 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import { UserError } from '../../common/errors.js';
-import { ActorNotFoundError, type ActorData } from '../../foundry/foundry-client.js';
+import {
+  ActorNotFoundError,
+  WorldOfflineError,
+  type ActorData,
+} from '../../foundry/foundry-client.js';
 import { FoundryConnections } from '../../foundry/foundry-connections.js';
 import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
 import { LinksRepository } from '../../persistence/links.repository.js';
 import type { CharacterThreadRow, TableRow } from '../../persistence/schema.js';
+import { SheetCacheRepository } from '../../persistence/sheet-cache.repository.js';
 import type { Capability, SheetView, SystemAdapter } from '../../systems/core/system-adapter.js';
 import { SystemRegistry } from '../../systems/core/system-registry.js';
+
+/** O que o bot precisa saber de um personagem para conferir permissões e nomear coisas. */
+export interface CharacterRef {
+  id: string;
+  name: string;
+  ownerUserIds: string[];
+}
+
+/** Ficha do adaptador; `savedAt` só existe quando ela veio da cópia, com o mundo fechado. */
+export type CharacterSheet = SheetView & { savedAt?: Date };
+
+const NO_COPY =
+  'O mundo desta mesa está fechado no Foundry e o bot ainda não tem uma cópia desta ficha.';
 
 /** Tudo o que o painel fixado no tópico mostra. */
 export interface PanelData {
   table: TableRow;
-  sheet: SheetView;
+  sheet: CharacterSheet;
   online: boolean;
   capabilities: Capability[];
   lastRoll?: { formula: string; total: number };
@@ -25,6 +43,7 @@ export class CharacterService {
     private readonly systems: SystemRegistry,
     private readonly threads: CharacterThreadsRepository,
     private readonly links: LinksRepository,
+    private readonly cache: SheetCacheRepository,
   ) {}
 
   adapter(table: TableRow): SystemAdapter {
@@ -33,6 +52,7 @@ export class CharacterService {
 
   /** O personagem selecionado no usuário do Foundry, se houver. */
   async mainCharacter(table: TableRow, foundryUserId: string): Promise<ActorData | undefined> {
+    if (!(await this.isLive(table))) throw new WorldOfflineError();
     const client = this.foundry.client(table.instanceId);
     const user = (await client.listUsers()).find((u) => u.id === foundryUserId);
     if (!user?.characterId) return undefined;
@@ -45,21 +65,26 @@ export class CharacterService {
   }
 
   /** Contas do Discord com vínculo ativo cujo usuário do Foundry é dono do personagem. */
-  ownerDiscordIds(table: TableRow, actor: ActorData): string[] {
+  ownerDiscordIds(table: TableRow, actor: Pick<CharacterRef, 'ownerUserIds'>): string[] {
     return this.links
       .listActiveByTable(table.id)
       .filter((l) => actor.ownerUserIds.includes(l.foundryUserId))
       .map((l) => l.discordUserId);
   }
 
-  /** O mestre vê todos; o jogador, só os personagens de que é dono pelo vínculo. */
+  /**
+   * O mestre vê todos; o jogador, só os personagens de que é dono pelo vínculo. Com
+   * `offline`, um mundo fechado usa os donos da última cópia; sem ele, a ação exige o mundo
+   * aberto, como rolar ou alterar a ficha.
+   */
   async assertCanView(
     table: TableRow,
     actorId: string,
     userId: string,
     isGm: boolean,
-  ): Promise<ActorData> {
-    const actor = await this.foundry.client(table.instanceId).getActor(actorId);
+    options: { offline?: boolean } = {},
+  ): Promise<CharacterRef> {
+    const actor = await this.character(table, actorId, options.offline ?? false);
     if (!isGm && !this.ownerDiscordIds(table, actor).includes(userId)) {
       throw new UserError('Este personagem não é seu.');
     }
@@ -88,26 +113,55 @@ export class CharacterService {
   }
 
   async panel(table: TableRow, actorId: string): Promise<PanelData> {
-    const adapter = this.adapter(table);
-    const [sheet, status] = await Promise.all([
-      adapter.getSheet(actorId),
-      this.foundry.client(table.instanceId).getStatus(),
-    ]);
+    const sheet = await this.sheet(table, actorId);
     const thread = this.threads.findByActor(table.id, actorId);
     return {
       table,
       sheet,
-      // a instância pode estar com outro mundo aberto
-      online: status.online && status.worldId === table.worldId,
-      capabilities: adapter.capabilities(),
+      online: sheet.savedAt === undefined,
+      capabilities: this.adapter(table).capabilities(),
       ...(thread?.lastFormula && thread.lastTotal !== null
         ? { lastRoll: { formula: thread.lastFormula, total: thread.lastTotal } }
         : {}),
     };
   }
 
-  async sheet(table: TableRow, actorId: string): Promise<SheetView> {
-    return this.adapter(table).getSheet(actorId);
+  /** Ficha ao vivo, guardando a cópia; com o mundo fechado, a última cópia. */
+  async sheet(table: TableRow, actorId: string): Promise<CharacterSheet> {
+    if (await this.isLive(table)) {
+      const client = this.foundry.client(table.instanceId);
+      const [sheet, actor] = await Promise.all([
+        this.adapter(table).getSheet(actorId),
+        client.getActor(actorId),
+      ]);
+      this.cache.saveSheet(owners(table, actor), { ...sheet });
+      return sheet;
+    }
+    const cached = this.cache.find(table.id, actorId);
+    if (!cached?.sheet) throw new UserError(NO_COPY);
+    return { ...(cached.sheet as unknown as SheetView), savedAt: cached.savedAt };
+  }
+
+  /** A instância está online e com o mundo desta mesa aberto, e não outro. */
+  async isLive(table: TableRow): Promise<boolean> {
+    const status = await this.foundry.client(table.instanceId).getStatus();
+    return status.online && status.worldId === table.worldId;
+  }
+
+  private async character(
+    table: TableRow,
+    actorId: string,
+    allowCopy: boolean,
+  ): Promise<CharacterRef> {
+    if (await this.isLive(table)) {
+      const actor = await this.foundry.client(table.instanceId).getActor(actorId);
+      this.cache.saveOwners(owners(table, actor));
+      return actor;
+    }
+    if (!allowCopy) throw new WorldOfflineError();
+    const cached = this.cache.find(table.id, actorId);
+    if (!cached) throw new UserError(NO_COPY);
+    return { id: cached.actorId, name: cached.actorName, ownerUserIds: cached.ownerUserIds };
   }
 
   thread(table: TableRow, actorId: string): CharacterThreadRow | undefined {
@@ -118,7 +172,11 @@ export class CharacterService {
     return this.threads.listByTable(table.id);
   }
 
-  saveThread(table: TableRow, actor: ActorData, threadId: string): CharacterThreadRow {
+  saveThread(
+    table: TableRow,
+    actor: Pick<CharacterRef, 'id' | 'name'>,
+    threadId: string,
+  ): CharacterThreadRow {
     const existing = this.threads.findByActor(table.id, actor.id);
     if (existing) return this.threads.update(existing.id, { threadId, panelMessageId: null });
     return this.threads.insert({
@@ -141,4 +199,13 @@ export class CharacterService {
   threadsOfActor(instanceId: string, actorId: string) {
     return this.threads.listByInstanceActor(instanceId, actorId);
   }
+}
+
+function owners(table: TableRow, actor: CharacterRef) {
+  return {
+    tableId: table.id,
+    actorId: actor.id,
+    actorName: actor.name,
+    ownerUserIds: actor.ownerUserIds,
+  };
 }

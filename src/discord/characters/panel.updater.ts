@@ -8,7 +8,7 @@ import { CharacterThreadsService } from './character-threads.service.js';
 
 /**
  * Atualiza os painéis quando uma ficha muda no Foundry, venha a mudança de onde vier, e
- * reescreve todos os de uma instância quando a sessão com ela volta.
+ * reescreve todos os de uma instância quando o mundo fecha ou volta.
  */
 @Injectable()
 export class PanelUpdater {
@@ -27,8 +27,9 @@ export class PanelUpdater {
       this.foundry.client(instanceId).events$.subscribe((event) => {
         if (event.type === 'actorUpdated') {
           void this.refresh(this.characters.threadsOfActor(instanceId, event.actorId));
-        } else if (event.type === 'status' && event.status.online) {
-          // mudanças feitas enquanto o bot estava desconectado não geraram aviso
+        } else if (event.type === 'status') {
+          // fechou: o painel passa a mostrar a cópia; voltou: as mudanças feitas no intervalo
+          // não geraram aviso
           void this.refresh(this.characters.threadsOfInstance(instanceId));
         }
       });

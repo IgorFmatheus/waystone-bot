@@ -41,7 +41,7 @@ Com `FOUNDRY_CLIENT=playwright`, o bot entra em cada instância do `instances.ya
    docker run --rm --env-file .env -v ./instances.yaml:/app/instances.yaml:ro waystone node dist/foundry/playwright/diagnose.js vampire
    ```
 
-O bot sobe mesmo com um mundo fechado: a sessão tenta de novo sozinha e reescreve os painéis quando o mundo volta.
+O bot sobe mesmo com um mundo fechado: a sessão tenta de novo sozinha. Com o mundo fechado, o painel e o `/sheet` mostram a última ficha lida, com a hora em que foi salva, e Rolar e Recursos ficam desligados até o mundo voltar.
 
 ### Bot no Discord
 

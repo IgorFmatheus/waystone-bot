@@ -3,6 +3,7 @@ import { Subject } from 'rxjs';
 import { rollFormula, type Rng } from '../../dice/formula.js';
 import {
   ActorNotFoundError,
+  WorldOfflineError,
   type ActorChanges,
   type ActorData,
   type FoundryClient,
@@ -18,15 +19,24 @@ import { sampleWorld, type FakeWorld } from './sample-world.js';
 export class FakeFoundryClient implements FoundryClient {
   private readonly events = new Subject<FoundryEvent>();
   readonly events$ = this.events.asObservable();
+  private online = true;
 
   constructor(
     private readonly world: FakeWorld = sampleWorld(),
     private readonly rng?: Rng,
   ) {}
 
+  /** Fecha ou abre o mundo simulado, como o mestre faria no Foundry. */
+  setOnline(online: boolean): void {
+    this.online = online;
+    void this.getStatus().then((status) => {
+      this.events.next({ type: 'status', status });
+    });
+  }
+
   async getStatus(): Promise<WorldStatus> {
     return {
-      online: true,
+      online: this.online,
       worldId: this.world.worldId,
       worldTitle: this.world.worldTitle,
       systemId: this.world.systemId,
@@ -38,10 +48,12 @@ export class FakeFoundryClient implements FoundryClient {
   }
 
   async listUsers(): Promise<FoundryUser[]> {
+    if (!this.online) throw new WorldOfflineError();
     return structuredClone(this.world.users);
   }
 
   async getTrackedAttributes(actorType: string): Promise<string[]> {
+    if (!this.online) throw new WorldOfflineError();
     return [...(this.world.trackedAttributes[actorType] ?? [])];
   }
 
@@ -74,6 +86,7 @@ export class FakeFoundryClient implements FoundryClient {
   }
 
   private findActor(actorId: string): ActorData {
+    if (!this.online) throw new WorldOfflineError();
     const actor = this.world.actors.find((a) => a.id === actorId);
     if (!actor) throw new ActorNotFoundError(actorId);
     return actor;

@@ -4,10 +4,12 @@ import {
   ButtonStyle,
   EmbedBuilder,
   StringSelectMenuBuilder,
+  time,
+  TimestampStyles,
   type BaseMessageOptions,
 } from 'discord.js';
-import type { PanelData } from '../../application/characters/character.service.js';
-import type { SheetResource, SheetView } from '../../systems/core/system-adapter.js';
+import type { CharacterSheet, PanelData } from '../../application/characters/character.service.js';
+import type { SheetResource } from '../../systems/core/system-adapter.js';
 
 export const PANEL_IDS = {
   roll: 'panel/roll',
@@ -37,6 +39,11 @@ export function resourceLines(resources: SheetResource[]): string[] {
   );
 }
 
+/** Aviso de mundo fechado, com a hora relativa da cópia, como "há 2 horas". */
+export function offlineNotice(savedAt: Date): string {
+  return `Mundo offline: dados da ficha salva ${time(savedAt, TimestampStyles.RelativeTime)}`;
+}
+
 /** Só URLs públicas aparecem no Discord; caminhos do Foundry ficam de fora. */
 function publicImage(img: string | undefined): string | undefined {
   return img?.startsWith('https://') ? img : undefined;
@@ -45,7 +52,7 @@ function publicImage(img: string | undefined): string | undefined {
 /** Painel fixado no tópico: recursos e os botões de acesso. */
 export function panelMessage(panel: PanelData): BaseMessageOptions {
   const { sheet, table } = panel;
-  const lines = [panel.online ? 'Mundo online' : 'Mundo offline: dados da última ficha salva'];
+  const lines = [panel.online || !sheet.savedAt ? 'Mundo online' : offlineNotice(sheet.savedAt)];
   if (sheet.resources.length > 0) lines.push('', ...resourceLines(sheet.resources));
 
   const embed = new EmbedBuilder()
@@ -63,17 +70,20 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
   const target = `${table.id}/${sheet.actorId}`;
   const button = (id: string, label: string, style = ButtonStyle.Secondary) =>
     new ButtonBuilder().setCustomId(`${id}/${target}`).setLabel(label).setStyle(style);
+  // rolar e alterar recursos precisam do mundo aberto
+  const action = (id: string, label: string, style = ButtonStyle.Secondary) =>
+    button(id, label, style).setDisabled(!panel.online);
 
   const play: ButtonBuilder[] = [];
   if (panel.capabilities.includes('formulaRoll')) {
-    play.push(button(PANEL_IDS.roll, 'Rolar', ButtonStyle.Primary));
+    play.push(action(PANEL_IDS.roll, 'Rolar', ButtonStyle.Primary));
     if (panel.lastRoll) {
-      play.push(button(PANEL_IDS.repeat, `Repetir ${panel.lastRoll.formula}`.slice(0, 80)));
+      play.push(action(PANEL_IDS.repeat, `Repetir ${panel.lastRoll.formula}`.slice(0, 80)));
     }
   }
   const view: ButtonBuilder[] = [];
   if (panel.capabilities.includes('resources') && sheet.resources.length > 0) {
-    view.push(button(PANEL_IDS.resources, 'Recursos'));
+    view.push(action(PANEL_IDS.resources, 'Recursos'));
   }
   view.push(button(PANEL_IDS.sheet, 'Ficha'));
   if (panel.capabilities.includes('items') && sheet.sections.length > 0) {
@@ -91,7 +101,11 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
  * Ficha só para quem tocou, com uma aba por vez. A aba 0 são os recursos; as outras, as
  * seções do adaptador, como os itens por tipo no genérico.
  */
-export function sheetMessage(sheet: SheetView, tableId: number, tab: number): BaseMessageOptions {
+export function sheetMessage(
+  sheet: CharacterSheet,
+  tableId: number,
+  tab: number,
+): BaseMessageOptions {
   const tabs = ['Recursos', ...sheet.sections.map((s) => s.label)];
   const current = Math.min(Math.max(tab, 0), tabs.length - 1);
   const section = current === 0 ? undefined : sheet.sections[current - 1];
@@ -102,7 +116,14 @@ export function sheetMessage(sheet: SheetView, tableId: number, tab: number): Ba
   const embed = new EmbedBuilder()
     .setColor(ACCENT)
     .setTitle(`Ficha de ${sheet.name}`)
-    .setDescription((lines.length > 0 ? lines.join('\n') : 'Nada aqui.').slice(0, MAX_DESCRIPTION));
+    .setDescription(
+      [
+        ...(sheet.savedAt ? [offlineNotice(sheet.savedAt), ''] : []),
+        lines.length > 0 ? lines.join('\n') : 'Nada aqui.',
+      ]
+        .join('\n')
+        .slice(0, MAX_DESCRIPTION),
+    );
   const select = new StringSelectMenuBuilder()
     .setCustomId(`${PANEL_IDS.section}/${tableId}/${sheet.actorId}`)
     .setPlaceholder('Aba')
