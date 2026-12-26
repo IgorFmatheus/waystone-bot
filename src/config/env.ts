@@ -7,6 +7,8 @@ export const envSchema = z.object({
   DISCORD_DEV_GUILD_ID: z.preprocess(emptyToUndefined, z.string().optional()),
   FOUNDRY_CLIENT: z.enum(['fake', 'playwright']).default('fake'),
   INSTANCES_FILE: z.string().default('./instances.yaml'),
+  /** Pasta com perfis de sistema em JSON, além dos que vêm com o bot. */
+  PROFILES_DIR: z.preprocess(emptyToUndefined, z.string().optional()),
   DATABASE_PATH: z.string().default('./data/waystone.sqlite'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose']).default('log'),
 });

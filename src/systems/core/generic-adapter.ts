@@ -53,6 +53,10 @@ export class GenericAdapter implements SystemAdapter {
     return Promise.resolve([]);
   }
 
+  favorites(): RollOption[] {
+    return [];
+  }
+
   async roll(actorId: string, req: RollRequest): Promise<RollResult> {
     if (req.rollId !== undefined) {
       throw new UnsupportedError('Rolagens com nome dependem do perfil do sistema.');
@@ -73,7 +77,7 @@ export class GenericAdapter implements SystemAdapter {
   async updateResource(actorId: string, key: string, delta: number): Promise<void> {
     if (!Number.isInteger(delta)) throw new UnsupportedError('Use um valor inteiro.');
     const actor = await this.foundry.getActor(actorId);
-    const tracked = await this.foundry.getTrackedAttributes(actor.type);
+    const tracked = await this.trackedKeys(actor);
     const bar = tracked.includes(key) ? readBar(actor.system, key) : undefined;
     if (!bar) throw new UnsupportedError('Este recurso não existe na ficha.');
     const next = Math.min(Math.max(bar.value + delta, 0), bar.max ?? Number.POSITIVE_INFINITY);
@@ -101,8 +105,13 @@ export class GenericAdapter implements SystemAdapter {
     };
   }
 
+  /** Caminhos dos recursos em barra que o bot pode mostrar e alterar. */
+  protected trackedKeys(actor: ActorData): Promise<string[]> {
+    return this.foundry.getTrackedAttributes(actor.type);
+  }
+
   protected async resources(actor: ActorData): Promise<SheetResource[]> {
-    const tracked = await this.foundry.getTrackedAttributes(actor.type);
+    const tracked = await this.trackedKeys(actor);
     return tracked.flatMap((key) => {
       const bar = readBar(actor.system, key);
       return bar ? [{ key, label: labelFromPath(key), ...bar }] : [];

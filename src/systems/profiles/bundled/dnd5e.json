@@ -1,0 +1,365 @@
+{
+  "systemId": "dnd5e",
+  "name": "D&D 5ª edição (dnd5e 4 e 5)",
+  "resources": [
+    {
+      "path": "attributes.hp",
+      "label": "PV"
+    }
+  ],
+  "sections": [
+    {
+      "label": "Atributos",
+      "rows": [
+        {
+          "label": "Força",
+          "value": "@abilities.str.value (@abilities.str.mod)",
+          "roll": "teste-str"
+        },
+        {
+          "label": "Destreza",
+          "value": "@abilities.dex.value (@abilities.dex.mod)",
+          "roll": "teste-dex"
+        },
+        {
+          "label": "Constituição",
+          "value": "@abilities.con.value (@abilities.con.mod)",
+          "roll": "teste-con"
+        },
+        {
+          "label": "Inteligência",
+          "value": "@abilities.int.value (@abilities.int.mod)",
+          "roll": "teste-int"
+        },
+        {
+          "label": "Sabedoria",
+          "value": "@abilities.wis.value (@abilities.wis.mod)",
+          "roll": "teste-wis"
+        },
+        {
+          "label": "Carisma",
+          "value": "@abilities.cha.value (@abilities.cha.mod)",
+          "roll": "teste-cha"
+        }
+      ]
+    },
+    {
+      "label": "Resistências",
+      "rows": [
+        {
+          "label": "Força",
+          "value": "@abilities.str.save.value",
+          "roll": "resistencia-str"
+        },
+        {
+          "label": "Destreza",
+          "value": "@abilities.dex.save.value",
+          "roll": "resistencia-dex"
+        },
+        {
+          "label": "Constituição",
+          "value": "@abilities.con.save.value",
+          "roll": "resistencia-con"
+        },
+        {
+          "label": "Inteligência",
+          "value": "@abilities.int.save.value",
+          "roll": "resistencia-int"
+        },
+        {
+          "label": "Sabedoria",
+          "value": "@abilities.wis.save.value",
+          "roll": "resistencia-wis"
+        },
+        {
+          "label": "Carisma",
+          "value": "@abilities.cha.save.value",
+          "roll": "resistencia-cha"
+        }
+      ]
+    },
+    {
+      "label": "Perícias",
+      "rows": [
+        {
+          "label": "Acrobacia",
+          "value": "@skills.acr.total",
+          "roll": "pericia-acr"
+        },
+        {
+          "label": "Lidar com Animais",
+          "value": "@skills.ani.total",
+          "roll": "pericia-ani"
+        },
+        {
+          "label": "Arcanismo",
+          "value": "@skills.arc.total",
+          "roll": "pericia-arc"
+        },
+        {
+          "label": "Atletismo",
+          "value": "@skills.ath.total",
+          "roll": "pericia-ath"
+        },
+        {
+          "label": "Enganação",
+          "value": "@skills.dec.total",
+          "roll": "pericia-dec"
+        },
+        {
+          "label": "História",
+          "value": "@skills.his.total",
+          "roll": "pericia-his"
+        },
+        {
+          "label": "Intuição",
+          "value": "@skills.ins.total",
+          "roll": "pericia-ins"
+        },
+        {
+          "label": "Intimidação",
+          "value": "@skills.itm.total",
+          "roll": "pericia-itm"
+        },
+        {
+          "label": "Investigação",
+          "value": "@skills.inv.total",
+          "roll": "pericia-inv"
+        },
+        {
+          "label": "Medicina",
+          "value": "@skills.med.total",
+          "roll": "pericia-med"
+        },
+        {
+          "label": "Natureza",
+          "value": "@skills.nat.total",
+          "roll": "pericia-nat"
+        },
+        {
+          "label": "Percepção",
+          "value": "@skills.prc.total",
+          "roll": "pericia-prc"
+        },
+        {
+          "label": "Atuação",
+          "value": "@skills.prf.total",
+          "roll": "pericia-prf"
+        },
+        {
+          "label": "Persuasão",
+          "value": "@skills.per.total",
+          "roll": "pericia-per"
+        },
+        {
+          "label": "Religião",
+          "value": "@skills.rel.total",
+          "roll": "pericia-rel"
+        },
+        {
+          "label": "Prestidigitação",
+          "value": "@skills.slt.total",
+          "roll": "pericia-slt"
+        },
+        {
+          "label": "Furtividade",
+          "value": "@skills.ste.total",
+          "roll": "pericia-ste"
+        },
+        {
+          "label": "Sobrevivência",
+          "value": "@skills.sur.total",
+          "roll": "pericia-sur"
+        }
+      ]
+    },
+    {
+      "label": "Combate",
+      "rows": [
+        {
+          "label": "Classe de Armadura",
+          "value": "@attributes.ac.value"
+        },
+        {
+          "label": "Iniciativa",
+          "value": "@attributes.init.total",
+          "roll": "iniciativa"
+        },
+        {
+          "label": "Deslocamento",
+          "value": "@attributes.movement.walk m"
+        },
+        {
+          "label": "Bônus de proficiência",
+          "value": "@attributes.prof"
+        }
+      ]
+    }
+  ],
+  "items": true,
+  "rolls": [
+    {
+      "id": "iniciativa",
+      "label": "Iniciativa",
+      "formula": "1d20 + @attributes.init.total"
+    },
+    {
+      "id": "teste-str",
+      "label": "Teste de Força",
+      "formula": "1d20 + @abilities.str.mod"
+    },
+    {
+      "id": "teste-dex",
+      "label": "Teste de Destreza",
+      "formula": "1d20 + @abilities.dex.mod"
+    },
+    {
+      "id": "teste-con",
+      "label": "Teste de Constituição",
+      "formula": "1d20 + @abilities.con.mod"
+    },
+    {
+      "id": "teste-int",
+      "label": "Teste de Inteligência",
+      "formula": "1d20 + @abilities.int.mod"
+    },
+    {
+      "id": "teste-wis",
+      "label": "Teste de Sabedoria",
+      "formula": "1d20 + @abilities.wis.mod"
+    },
+    {
+      "id": "teste-cha",
+      "label": "Teste de Carisma",
+      "formula": "1d20 + @abilities.cha.mod"
+    },
+    {
+      "id": "resistencia-str",
+      "label": "Resistência de Força",
+      "formula": "1d20 + @abilities.str.save.value"
+    },
+    {
+      "id": "resistencia-dex",
+      "label": "Resistência de Destreza",
+      "formula": "1d20 + @abilities.dex.save.value"
+    },
+    {
+      "id": "resistencia-con",
+      "label": "Resistência de Constituição",
+      "formula": "1d20 + @abilities.con.save.value"
+    },
+    {
+      "id": "resistencia-int",
+      "label": "Resistência de Inteligência",
+      "formula": "1d20 + @abilities.int.save.value"
+    },
+    {
+      "id": "resistencia-wis",
+      "label": "Resistência de Sabedoria",
+      "formula": "1d20 + @abilities.wis.save.value"
+    },
+    {
+      "id": "resistencia-cha",
+      "label": "Resistência de Carisma",
+      "formula": "1d20 + @abilities.cha.save.value"
+    },
+    {
+      "id": "pericia-acr",
+      "label": "Acrobacia",
+      "formula": "1d20 + @skills.acr.total"
+    },
+    {
+      "id": "pericia-ani",
+      "label": "Lidar com Animais",
+      "formula": "1d20 + @skills.ani.total"
+    },
+    {
+      "id": "pericia-arc",
+      "label": "Arcanismo",
+      "formula": "1d20 + @skills.arc.total"
+    },
+    {
+      "id": "pericia-ath",
+      "label": "Atletismo",
+      "formula": "1d20 + @skills.ath.total"
+    },
+    {
+      "id": "pericia-dec",
+      "label": "Enganação",
+      "formula": "1d20 + @skills.dec.total"
+    },
+    {
+      "id": "pericia-his",
+      "label": "História",
+      "formula": "1d20 + @skills.his.total"
+    },
+    {
+      "id": "pericia-ins",
+      "label": "Intuição",
+      "formula": "1d20 + @skills.ins.total"
+    },
+    {
+      "id": "pericia-itm",
+      "label": "Intimidação",
+      "formula": "1d20 + @skills.itm.total"
+    },
+    {
+      "id": "pericia-inv",
+      "label": "Investigação",
+      "formula": "1d20 + @skills.inv.total"
+    },
+    {
+      "id": "pericia-med",
+      "label": "Medicina",
+      "formula": "1d20 + @skills.med.total"
+    },
+    {
+      "id": "pericia-nat",
+      "label": "Natureza",
+      "formula": "1d20 + @skills.nat.total"
+    },
+    {
+      "id": "pericia-prc",
+      "label": "Percepção",
+      "formula": "1d20 + @skills.prc.total"
+    },
+    {
+      "id": "pericia-prf",
+      "label": "Atuação",
+      "formula": "1d20 + @skills.prf.total"
+    },
+    {
+      "id": "pericia-per",
+      "label": "Persuasão",
+      "formula": "1d20 + @skills.per.total"
+    },
+    {
+      "id": "pericia-rel",
+      "label": "Religião",
+      "formula": "1d20 + @skills.rel.total"
+    },
+    {
+      "id": "pericia-slt",
+      "label": "Prestidigitação",
+      "formula": "1d20 + @skills.slt.total"
+    },
+    {
+      "id": "pericia-ste",
+      "label": "Furtividade",
+      "formula": "1d20 + @skills.ste.total"
+    },
+    {
+      "id": "pericia-sur",
+      "label": "Sobrevivência",
+      "formula": "1d20 + @skills.sur.total"
+    }
+  ],
+  "favorites": [
+    "iniciativa",
+    "pericia-prc",
+    "pericia-ste",
+    "resistencia-dex",
+    "resistencia-con",
+    "resistencia-wis"
+  ]
+}

@@ -50,6 +50,13 @@
       "when": 1798248017838,
       "tag": "0006_add_history",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798248768903,
+      "tag": "0007_add_recent_rolls",
+      "breakpoints": true
     }
   ]
 }

@@ -77,6 +77,13 @@ export const links = sqliteTable(
 export type LinkRow = typeof links.$inferSelect;
 export type NewLinkRow = typeof links.$inferInsert;
 
+/** Rolagem feita pelo bot, guardada para a lista de favoritas. */
+export interface RecentRoll {
+  label: string;
+  formula?: string;
+  rollId?: string;
+}
+
 /**
  * Tópico privado de um personagem em #personagens, com o painel fixado. Um por personagem em
  * cada mesa; quem divide o personagem divide o tópico.
@@ -96,6 +103,10 @@ export const characterThreads = sqliteTable(
     lastFormula: text('last_formula'),
     lastTotal: integer('last_total'),
     lastMode: text('last_mode', { enum: ['publicroll', 'gmroll', 'blindroll', 'selfroll'] }),
+    /** Rolagem com nome do perfil, quando a última não foi por fórmula. */
+    lastRollId: text('last_roll_id'),
+    /** Últimas rolagens diferentes, da mais nova para a mais antiga, para as favoritas. */
+    recentRolls: text('recent_rolls', { mode: 'json' }).$type<RecentRoll[]>(),
     createdAt: integer('created_at', { mode: 'timestamp' })
       .notNull()
       .default(sql`(unixepoch())`),

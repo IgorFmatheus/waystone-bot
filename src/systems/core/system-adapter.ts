@@ -70,6 +70,8 @@ export interface SystemAdapter {
   getSheet(actorId: string): Promise<SheetView>;
   /** Rolagens predefinidas para o autocomplete e os botões da ficha. */
   listRolls(actorId: string): Promise<RollOption[]>;
+  /** Rolagens com nome sugeridas na lista de favoritas da tela Nova rolagem. */
+  favorites(): RollOption[];
   roll(actorId: string, req: RollRequest): Promise<RollResult>;
   /** Soma `delta` ao recurso, sem passar dos limites dele. */
   updateResource(actorId: string, key: string, delta: number): Promise<void>;

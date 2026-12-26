@@ -13,6 +13,7 @@ import type { TableRow } from '../../persistence/schema.js';
 
 const SUPPORT_LABEL: Record<WorldPreview['supportLevel'], string> = {
   specialization: 'Especialização: mecânicas próprias do sistema',
+  profile: 'Perfil: campos da ficha e rolagens com nome',
   generic: 'Genérico: fórmulas livres, itens e recursos principais',
 };
 

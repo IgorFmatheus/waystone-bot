@@ -13,6 +13,8 @@ import {
 import type { RollOutcome } from '../../application/rolls/roll.service.js';
 import type { DiceRoll } from '../../dice/formula.js';
 import type { RollMode } from '../../foundry/foundry-client.js';
+import type { RollOption } from '../../systems/core/system-adapter.js';
+import { SHEET_ROLL_ID } from '../characters/panel.render.js';
 
 export const ROLL_IDS = {
   set: 'roll/set',
@@ -20,6 +22,8 @@ export const ROLL_IDS = {
   go: 'roll/go',
   write: 'roll/write',
   formula: 'roll/formula',
+  favorite: 'roll/fav',
+  fromSheet: SHEET_ROLL_ID,
 } as const;
 
 export const FORMULA_FIELD = 'formula';
@@ -79,6 +83,7 @@ export function rollScreen(
   target: { tableId: number; actorId: string },
   state: RollState,
   notice?: string,
+  favorites: RollOption[] = [],
 ): BaseMessageOptions {
   const base = `${target.tableId}/${target.actorId}`;
   const set = (next: Partial<RollState>, slot: string) => {
@@ -128,6 +133,23 @@ export function rollScreen(
     button(`${ROLL_IDS.write}/${base}/${state.mode}`, 'Escrever fórmula'),
   ];
 
+  const favoriteRow =
+    favorites.length > 0
+      ? [
+          new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(`${ROLL_IDS.favorite}/${base}/${state.mode}`)
+              .setPlaceholder('Favoritas: escolha para rolar')
+              .addOptions(
+                favorites.slice(0, 25).map((f) => ({
+                  label: f.label.slice(0, 100),
+                  value: f.id.slice(0, 100),
+                })),
+              ),
+          ),
+        ]
+      : [];
+
   const embed = new EmbedBuilder()
     .setColor(ACCENT)
     .setTitle('Nova rolagem')
@@ -135,6 +157,7 @@ export function rollScreen(
   return {
     embeds: [embed],
     components: [
+      ...favoriteRow,
       new ActionRowBuilder<ButtonBuilder>().addComponents(dice),
       new ActionRowBuilder<ButtonBuilder>().addComponents(amounts),
       new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mode),
@@ -174,7 +197,10 @@ export function diceLine(dice: DiceRoll[]): string {
 
 /** Cartão do resultado, como o do chat do Foundry. */
 export function rollResult(outcome: RollOutcome): EmbedBuilder {
-  const lines = [`**Fórmula** ${outcome.result.formula}`];
+  const lines = [
+    ...(outcome.label ? [`**${outcome.label}**`] : []),
+    `**Fórmula** ${outcome.result.formula}`,
+  ];
   const dice = diceLine(outcome.result.dice);
   if (dice) lines.push(`**Dados** ${dice}`);
   return new EmbedBuilder()
