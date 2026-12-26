@@ -1,0 +1,269 @@
+/**
+ * Funções que rodam dentro da página do Foundry, via `page.evaluate`. O Playwright envia só o
+ * código de cada função, então cada uma precisa ser autossuficiente: nada de imports, de
+ * variáveis de fora ou de funções auxiliares deste arquivo. Os tipos abaixo descrevem o
+ * pedaço da API do Foundry v13 que elas usam.
+ */
+import type { ActorData, FoundryUser, RollMode, WorldStatus } from '../foundry-client.js';
+
+interface FoundryDocument {
+  id: string;
+  name: string;
+  documentName?: string;
+  parent?: FoundryDocument | null;
+}
+
+interface FoundryActor extends FoundryDocument {
+  type: string;
+  img?: string | null;
+  ownership: Record<string, number>;
+  system: unknown;
+  items: { contents: (FoundryDocument & { type: string; img?: string | null })[] };
+  update(changes: Record<string, unknown>): Promise<unknown>;
+  getRollData(): Record<string, unknown>;
+}
+
+interface DiceTerm {
+  expression?: string;
+  formula?: string;
+  results: { result: number; active?: boolean; discarded?: boolean }[];
+}
+
+interface FoundryRoll {
+  formula: string;
+  total?: number;
+  dice: DiceTerm[];
+  evaluate(): Promise<FoundryRoll>;
+  toMessage(
+    data: Record<string, unknown>,
+    options: { rollMode: string },
+  ): Promise<{ id: string } | undefined>;
+}
+
+interface FoundryChatMessage {
+  id: string;
+  blind?: boolean;
+  whisper?: string[];
+  author?: { id: string } | null;
+  speaker?: { actor?: string | null };
+  flags?: Record<string, Record<string, unknown> | undefined>;
+}
+
+export interface FoundryWindow {
+  game?: {
+    ready?: boolean;
+    version?: string;
+    world: { id: string; title: string };
+    system: { id: string; version?: string };
+    socket?: { connected?: boolean; on?(event: string, fn: () => void): void };
+    actors: { get(id: string): FoundryActor | undefined };
+    users: {
+      contents: { id: string; name: string; isGM: boolean; character?: { id: string } | null }[];
+    };
+  };
+  Roll?: new (formula: string, data?: Record<string, unknown>) => FoundryRoll;
+  ChatMessage?: { getSpeaker(options: { actor: FoundryActor }): Record<string, unknown> };
+  TokenDocument?: {
+    implementation: { getTrackedAttributes(type: string): { bar: string[][] } };
+  };
+  Hooks?: { on(hook: string, fn: (...args: never[]) => void): number };
+  __waystoneEmit?: (event: PageEvent) => void;
+  __waystoneHooks?: boolean;
+}
+
+/** Eventos que a página manda para o Node pelo `__waystoneEmit`. */
+export type PageEvent =
+  | { type: 'actorUpdated'; actorId: string }
+  | { type: 'chatMessage'; messageId: string; actorId?: string; mode: RollMode; fromBot: boolean }
+  | { type: 'disconnected' };
+
+export interface NotFound {
+  notFound: true;
+}
+
+/** Mundo pronto e socket conectado: o health check usa isto. */
+export function isHealthy(): boolean {
+  const { game } = globalThis as unknown as FoundryWindow;
+  return game?.ready === true && game.socket?.connected !== false;
+}
+
+export function readStatus(): WorldStatus & { foundryVersion?: string; systemVersion?: string } {
+  const { game } = globalThis as unknown as FoundryWindow;
+  if (!game?.ready) return { online: false };
+  return {
+    online: true,
+    worldId: game.world.id,
+    worldTitle: game.world.title,
+    systemId: game.system.id,
+    ...(game.version ? { foundryVersion: game.version } : {}),
+    ...(game.system.version ? { systemVersion: game.system.version } : {}),
+  };
+}
+
+export function readUsers(): FoundryUser[] {
+  const { game } = globalThis as unknown as FoundryWindow;
+  return (game?.users.contents ?? []).map((u) => ({
+    id: u.id,
+    name: u.name,
+    isGM: u.isGM,
+    ...(u.character?.id ? { characterId: u.character.id } : {}),
+  }));
+}
+
+/**
+ * Ficha como o Foundry a tem em memória, com os dados derivados que o sistema calculou (a
+ * vida máxima, por exemplo). A cópia evita ciclos e funções, e para em uma profundidade
+ * segura, porque `toObject` entregaria só os dados salvos.
+ */
+export function readActor(actorId: string): ActorData | NotFound {
+  const { game } = globalThis as unknown as FoundryWindow;
+  const actor = game?.actors.get(actorId);
+  if (!actor) return { notFound: true };
+
+  const seen = new WeakSet<object>();
+  const copy = (value: unknown, depth: number): unknown => {
+    if (value === null || typeof value !== 'object') {
+      return typeof value === 'function' || typeof value === 'symbol' ? undefined : value;
+    }
+    if (depth > 8 || seen.has(value)) return undefined;
+    seen.add(value);
+    if (value instanceof Set) return [...value].map((v) => copy(v, depth + 1));
+    if (Array.isArray(value)) return value.map((v) => copy(v, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value)) {
+      if (key === 'parent' || key.startsWith('_')) continue;
+      const c = copy(v, depth + 1);
+      if (c !== undefined) out[key] = c;
+    }
+    return out;
+  };
+
+  const OWNER = 3;
+  const everyone = (actor.ownership.default ?? 0) >= OWNER;
+  const ownerUserIds = everyone
+    ? (game?.users.contents ?? []).filter((u) => !u.isGM).map((u) => u.id)
+    : Object.entries(actor.ownership)
+        .filter(([id, level]) => id !== 'default' && level >= OWNER)
+        .map(([id]) => id);
+
+  return {
+    id: actor.id,
+    name: actor.name,
+    type: actor.type,
+    ...(actor.img ? { img: actor.img } : {}),
+    ownerUserIds,
+    system: (copy(actor.system, 0) ?? {}) as Record<string, unknown>,
+    items: actor.items.contents.map((i) => ({
+      id: i.id,
+      name: i.name,
+      type: i.type,
+      ...(i.img ? { img: i.img } : {}),
+    })),
+  };
+}
+
+export function readTrackedAttributes(actorType: string): string[] {
+  const { TokenDocument } = globalThis as unknown as FoundryWindow;
+  const tracked = TokenDocument?.implementation.getTrackedAttributes(actorType);
+  return (tracked?.bar ?? []).map((path) => path.join('.'));
+}
+
+export async function updateActorInPage(args: {
+  actorId: string;
+  changes: Record<string, unknown>;
+}): Promise<NotFound | { ok: true }> {
+  const { game } = globalThis as unknown as FoundryWindow;
+  const actor = game?.actors.get(args.actorId);
+  if (!actor) return { notFound: true };
+  await actor.update(args.changes);
+  return { ok: true };
+}
+
+/**
+ * Rola pelo próprio Foundry, com os dados do ator, e cria a mensagem no chat com o modo
+ * pedido e a marca do bot, para ela não voltar ao Discord. Não abre janela nenhuma.
+ */
+export async function rollInPage(args: {
+  actorId: string;
+  formula: string;
+  mode: string;
+  flavor?: string;
+}): Promise<
+  | NotFound
+  | {
+      formula: string;
+      total: number;
+      dice: { notation: string; results: { value: number; kept: boolean }[] }[];
+      chatMessageId?: string;
+    }
+> {
+  const { game, Roll, ChatMessage } = globalThis as unknown as FoundryWindow;
+  const actor = game?.actors.get(args.actorId);
+  if (!actor || !Roll || !ChatMessage) return { notFound: true };
+  const roll = await new Roll(args.formula, actor.getRollData()).evaluate();
+  const message = await roll.toMessage(
+    {
+      speaker: ChatMessage.getSpeaker({ actor }),
+      ...(args.flavor ? { flavor: args.flavor } : {}),
+      flags: { waystone: { bot: true } },
+    },
+    { rollMode: args.mode },
+  );
+  return {
+    formula: roll.formula,
+    total: roll.total ?? 0,
+    dice: roll.dice.map((d) => ({
+      notation: d.expression ?? d.formula ?? '',
+      results: d.results.map((r) => ({
+        value: r.result,
+        kept: r.active !== false && r.discarded !== true,
+      })),
+    })),
+    ...(message?.id ? { chatMessageId: message.id } : {}),
+  };
+}
+
+/**
+ * Liga os ganchos do Foundry ao Node. Qualquer mudança na ficha conta, venha de onde vier:
+ * o próprio ator, seus itens e efeitos, uma macro ou um módulo de automação.
+ */
+export function installHooks(): boolean {
+  const w = globalThis as unknown as FoundryWindow;
+  const { Hooks, game } = w;
+  if (!Hooks || !w.__waystoneEmit) return false;
+  if (w.__waystoneHooks) return true;
+  w.__waystoneHooks = true;
+  const emit = (event: PageEvent) => w.__waystoneEmit?.(event);
+
+  Hooks.on('updateActor', (actor: FoundryDocument) =>
+    emit({ type: 'actorUpdated', actorId: actor.id }),
+  );
+  const fromChild = (doc: FoundryDocument) => {
+    if (doc.parent?.documentName === 'Actor') {
+      emit({ type: 'actorUpdated', actorId: doc.parent.id });
+    }
+  };
+  for (const kind of ['Item', 'ActiveEffect']) {
+    for (const action of ['create', 'update', 'delete']) {
+      Hooks.on(`${action}${kind}`, fromChild);
+    }
+  }
+
+  Hooks.on('createChatMessage', (message: FoundryChatMessage) => {
+    const whisper = message.whisper ?? [];
+    let mode: RollMode = 'publicroll';
+    if (message.blind) mode = 'blindroll';
+    else if (whisper.length === 1 && whisper[0] === message.author?.id) mode = 'selfroll';
+    else if (whisper.length > 0) mode = 'gmroll';
+    emit({
+      type: 'chatMessage',
+      messageId: message.id,
+      ...(message.speaker?.actor ? { actorId: message.speaker.actor } : {}),
+      mode,
+      fromBot: message.flags?.waystone?.bot === true,
+    });
+  });
+
+  game?.socket?.on?.('disconnect', () => emit({ type: 'disconnected' }));
+  return true;
+}

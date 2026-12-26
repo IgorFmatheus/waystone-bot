@@ -27,6 +27,9 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      # o teste do cliente Playwright abre um Chromium de verdade contra um Foundry simulado
+      - name: Chromium para os testes
+        run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:cov
       - name: Migrações em dia com o schema
         run: |
