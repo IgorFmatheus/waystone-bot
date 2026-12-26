@@ -427,7 +427,9 @@ describe('scripts da página do Foundry', () => {
     world.fire('createChatMessage', {
       id: 'm3',
       whisper: ['gm', 'u-ana'],
-      author: { id: 'u-ana' },
+      author: { id: 'u-ana', name: 'Ana' },
+      // cartão de item do sistema do mundo, sem conteúdo, como o wod5e manda um poder
+      flags: { dnd5e: { name: 'Fascínio', description: '<p>Atrai</p>', img: 'x.webp' } },
     });
     world.fire('deleteChatMessage', { id: 'm3' });
 
@@ -459,7 +461,13 @@ describe('scripts da página do Foundry', () => {
       },
       {
         type: 'chatMessage',
-        message: expect.objectContaining({ id: 'm3', mode: 'gmroll', content: '' }) as unknown,
+        message: expect.objectContaining({
+          id: 'm3',
+          mode: 'gmroll',
+          content: '',
+          authorName: 'Ana',
+          itemCard: { name: 'Fascínio', description: '<p>Atrai</p>' },
+        }) as unknown,
       },
       { type: 'chatMessageDeleted', messageId: 'm3' },
     ]);

@@ -39,6 +39,26 @@ describe('GenericAdapter.describeChatMessage', () => {
     ).toEqual({ author: 'Goblin', title: 'Ataque', rolls: [roll] });
   });
 
+  it('mostra o cartão de item dos flags quando o conteúdo vem vazio, como no wod5e', () => {
+    expect(
+      adapter.describeChatMessage(
+        message({
+          authorName: 'Minex',
+          itemCard: {
+            name: 'Touch of Oblivion',
+            description:
+              '<p>Ao <strong>tocar</strong> a vítima, a carne apodrece.</p><p>Custo: 1 Teste.</p>',
+          },
+        }),
+      ),
+    ).toEqual({
+      author: 'Minex',
+      title: 'Touch of Oblivion',
+      text: 'Ao **tocar** a vítima, a carne apodrece.\nCusto: 1 Teste.',
+      rolls: [],
+    });
+  });
+
   it('usa Foundry como autor quando a mensagem não tem um', () => {
     expect(adapter.describeChatMessage(message({ content: 'Oi' }))).toMatchObject({
       author: 'Foundry',

@@ -130,6 +130,8 @@ export interface ChatMessageData {
   id: string;
   /** Usuário do Foundry que criou a mensagem. */
   authorId?: string;
+  /** Nome desse usuário, para quando a mensagem não diz quem fala. */
+  authorName?: string;
   /** Ator que fala ou rola, quando há um. */
   speakerActorId?: string;
   /** Nome exibido como autor, como o de um NPC. */
@@ -140,6 +142,11 @@ export interface ChatMessageData {
   flavor?: string;
   /** Conteúdo em HTML, como o Foundry guarda. */
   content: string;
+  /**
+   * Cartão de item que o sistema guarda à parte do conteúdo, nos flags dele: no wod5e, o
+   * botão de mandar um poder ao chat deixa o conteúdo vazio e põe nome e descrição ali.
+   */
+  itemCard?: { name?: string; description?: string };
   rolls: ChatRollData[];
   /** Criada pelo próprio bot; não volta ao Discord. */
   fromBot: boolean;
