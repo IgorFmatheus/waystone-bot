@@ -9,7 +9,7 @@
  */
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { loadInstances } from '../../config/instances.js';
+import { readInstances } from '../../config/instances.js';
 import { GenericAdapter } from '../../systems/core/generic-adapter.js';
 import { BrowserHost } from './browser-host.js';
 import { PlaywrightFoundryClient } from './playwright-foundry-client.js';
@@ -66,7 +66,10 @@ async function main() {
   const args = process.argv.slice(2);
   const skipRoll = args.includes('--sem-rolagem');
   const [instanceId, actorArg] = args.filter((a) => !a.startsWith('--'));
-  const instances = await loadInstances(process.env.INSTANCES_FILE ?? './instances.yaml');
+  const instances = await readInstances({
+    file: process.env.INSTANCES_FILE ?? './instances.yaml',
+    base64: process.env.INSTANCES_BASE64,
+  });
   const instance = instances.find((i) => i.id === instanceId);
   if (!instance) {
     const ids = instances.map((i) => i.id).join(', ');

@@ -34,3 +34,12 @@ export function parseInstances(yamlText: string): FoundryInstanceConfig[] {
 export async function loadInstances(path: string): Promise<FoundryInstanceConfig[]> {
   return parseInstances(await readFile(path, 'utf8'));
 }
+
+/** As instâncias de `INSTANCES_BASE64`, quando definida; sem ela, as do arquivo. */
+export async function readInstances(source: {
+  file: string;
+  base64?: string | undefined;
+}): Promise<FoundryInstanceConfig[]> {
+  if (source.base64) return parseInstances(Buffer.from(source.base64, 'base64').toString('utf8'));
+  return loadInstances(source.file);
+}

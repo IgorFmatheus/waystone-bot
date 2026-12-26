@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { parseInstances } from './instances.js';
+import { parseInstances, readInstances } from './instances.js';
 
 const instance = (id: string) => `
   - id: ${id}
@@ -29,5 +29,19 @@ describe('parseInstances', () => {
     expect(() => parseInstances(`instancias:${instance('a').replace("'123'", "'abc'")}`)).toThrow(
       /ID numérico/,
     );
+  });
+});
+
+describe('readInstances', () => {
+  it('prefere o conteúdo em base64 ao arquivo, como no Docker Manager', async () => {
+    const yaml = `instancias:${instance('vampire')}`;
+
+    await expect(
+      readInstances({
+        file: 'nao-existe.yaml',
+        base64: Buffer.from(yaml, 'utf8').toString('base64'),
+      }),
+    ).resolves.toEqual([expect.objectContaining({ id: 'vampire' })]);
+    await expect(readInstances({ file: 'nao-existe.yaml' })).rejects.toThrow(/ENOENT/);
   });
 });
