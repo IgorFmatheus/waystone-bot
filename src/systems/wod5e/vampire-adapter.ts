@@ -504,30 +504,44 @@ function savedPool(actor: ActorData, roll: ItemData): number {
 
 /**
  * O resumo do painel, como a Opção 1: atributos e habilidades em colunas Físicos, Sociais e
- * Mentais, com pontos, e as Disciplinas com os poderes.
+ * Mentais, com pontos, e as Disciplinas com os poderes. O título da seção é o nome da primeira
+ * coluna, e as outras ficam sem nome: um campo só para o título deixava uma linha em branco.
  */
 function overview(actor: ActorData): SheetBlock[] {
   const line = (t: PoolTrait) => `${t.label} ${dots(t.value)}`;
   const inGroup = (keys: readonly string[]) => (t: PoolTrait) => keys.includes(t.key.slice(2));
+  const section = (title: string, columns: { label: string; lines: string[]; empty: string }[]) =>
+    columns.map((c, i) => ({
+      label: i === 0 ? title : '',
+      text: [`**${c.label}**`, ...(c.lines.length > 0 ? c.lines : [c.empty])].join('\n'),
+      inline: true,
+    }));
   const attributes = traits(actor, 'a');
   const skills = traits(actor, 's').filter((t) => t.value > 0);
   const known = new Set<string>(SKILL_COLUMNS.flatMap((c) => c.keys.map((k) => `s_${k}`)));
-  const blocks: SheetBlock[] = [{ label: 'ATRIBUTOS', text: '' }];
-  for (const c of ATTRIBUTE_COLUMNS) {
-    const list = attributes.filter(inGroup(c.keys));
-    blocks.push({ label: c.label, text: list.map(line).join('\n') || '—', inline: true });
-  }
-  blocks.push({ label: 'HABILIDADES', text: '' });
-  SKILL_COLUMNS.forEach((c, i) => {
-    // habilidades criadas pelo mestre entram na última coluna
-    const last = i === SKILL_COLUMNS.length - 1;
-    const list = skills.filter((t) => inGroup(c.keys)(t) || (last && !known.has(t.key)));
-    blocks.push({
-      label: c.label,
-      text: list.map(line).join('\n') || 'Nenhuma com pontos',
-      inline: true,
-    });
-  });
+  const blocks: SheetBlock[] = [
+    ...section(
+      'ATRIBUTOS',
+      ATTRIBUTE_COLUMNS.map((c) => ({
+        label: c.label,
+        lines: attributes.filter(inGroup(c.keys)).map(line),
+        empty: '—',
+      })),
+    ),
+    ...section(
+      'HABILIDADES',
+      SKILL_COLUMNS.map((c, i) => ({
+        label: c.label,
+        // habilidades criadas pelo mestre entram na última coluna
+        lines: skills
+          .filter(
+            (t) => inGroup(c.keys)(t) || (i === SKILL_COLUMNS.length - 1 && !known.has(t.key)),
+          )
+          .map(line),
+        empty: 'Nenhuma com pontos',
+      })),
+    ),
+  ];
   const disciplines = traits(actor, 'd')
     .filter((t) => t.value > 0)
     .sort((x, y) => y.value - x.value);

@@ -71,14 +71,12 @@ describe('VampireAdapter', () => {
     expect(sheet.facts).toEqual(['Potência do Sangue 1']);
     expect(sheet.color).toBe(0x8b1e2d);
     expect(sheet.overview?.map((b) => [b.label, b.text.split('\n'), b.inline ?? false])).toEqual([
-      ['ATRIBUTOS', [''], false],
-      ['Físicos', ['Força ●●○○○', 'Destreza ●●●○○', 'Vigor ●●○○○'], true],
-      ['Sociais', ['Carisma ●●●●○', 'Manipulação ●●●○○', 'Autocontrole ●●●○○'], true],
-      ['Mentais', ['Inteligência ●●○○○', 'Raciocínio ●●●○○', 'Determinação ●●○○○'], true],
-      ['HABILIDADES', [''], false],
-      ['Físicas', ['Atletismo ●○○○○', 'Briga ●○○○○'], true],
-      ['Sociais', ['Etiqueta ●●○○○', 'Intuição ●●○○○', 'Persuasão ●●●○○'], true],
-      ['Mentais', ['Nenhuma com pontos'], true],
+      ['ATRIBUTOS', ['**Físicos**', 'Força ●●○○○', 'Destreza ●●●○○', 'Vigor ●●○○○'], true],
+      ['', ['**Sociais**', 'Carisma ●●●●○', 'Manipulação ●●●○○', 'Autocontrole ●●●○○'], true],
+      ['', ['**Mentais**', 'Inteligência ●●○○○', 'Raciocínio ●●●○○', 'Determinação ●●○○○'], true],
+      ['HABILIDADES', ['**Físicas**', 'Atletismo ●○○○○', 'Briga ●○○○○'], true],
+      ['', ['**Sociais**', 'Etiqueta ●●○○○', 'Intuição ●●○○○', 'Persuasão ●●●○○'], true],
+      ['', ['**Mentais**', 'Nenhuma com pontos'], true],
       [
         'DISCIPLINAS',
         ['Presença ●●●○○ · Fascínio, Olhar Aterrorizante', 'Auspícios ●●○○○', 'Rapidez ●○○○○'],

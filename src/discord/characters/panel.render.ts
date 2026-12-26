@@ -80,26 +80,29 @@ export function resourceLines(resources: SheetResource[]): string[] {
   });
 }
 
-/** Campo vazio do embed, para títulos de seção e para fechar linhas de duas colunas. */
+/** Campo sem nome, para as colunas que seguem a primeira de uma seção. */
 const BLANK = '\u200b';
 
 /**
- * Recursos em duas colunas, como na Opção 1: cada par de campos lado a lado e um campo vazio
- * para completar a linha de três do Discord.
+ * Recursos em duas colunas, como na Opção 1: Fome sobre Vitalidade e Humanidade sobre Força
+ * de Vontade. São dois campos lado a lado, que o Discord abre em meia largura cada; com três,
+ * a coluna vazia apertava as caixinhas, e a Humanidade quebrava a linha.
  */
 function resourceFields(resources: SheetResource[]): APIEmbedField[] {
-  const fields: APIEmbedField[] = [];
-  resources.forEach((r, i) => {
-    fields.push({
-      name: `${r.label} ${amount(r, '/')}${r.detail ? ` · ${r.detail}` : ''}`.slice(0, 256),
-      value: gauge(r) || BLANK,
-      inline: true,
-    });
-    if (i % 2 === 1 || i === resources.length - 1) {
-      fields.push({ name: BLANK, value: BLANK, inline: true });
-    }
-  });
-  return fields;
+  const title = (r: SheetResource) =>
+    `${r.label} ${amount(r, '/')}${r.detail ? ` · ${r.detail}` : ''}`;
+  const column = (list: SheetResource[]): APIEmbedField | undefined => {
+    const [first, ...rest] = list;
+    if (!first) return undefined;
+    const value = [gauge(first) || BLANK, ...rest.flatMap((r) => [`**${title(r)}**`, gauge(r)])]
+      .filter((line) => line !== '')
+      .join('\n');
+    return { name: title(first).slice(0, 256), value: value.slice(0, 1024), inline: true };
+  };
+  return [
+    column(resources.filter((_, i) => i % 2 === 0)),
+    column(resources.filter((_, i) => i % 2 === 1)),
+  ].filter((f): f is APIEmbedField => f !== undefined);
 }
 
 /** Aviso de mundo fechado, com a hora relativa da cópia, como "há 2 horas". */
@@ -128,7 +131,7 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
     .setColor(sheet.color ?? ACCENT)
     .setTitle(sheet.name)
     .setDescription(lines.join('\n').slice(0, MAX_DESCRIPTION));
-  const image = publicImage(sheet.img);
+  const image = panel.portrait ?? publicImage(sheet.img);
   if (image) embed.setThumbnail(image);
   const fields = layout ? resourceFields(sheet.resources) : [];
   for (const block of sheet.overview ?? []) {

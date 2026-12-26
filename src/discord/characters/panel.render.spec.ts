@@ -230,10 +230,11 @@ describe('ficha no formato do sistema', () => {
           detail: '1 superficial',
           track: { half: 1 },
         },
+        { key: 'willpower', label: 'Força de Vontade', value: 6, max: 6, track: {} },
       ],
       overview: [
-        { label: 'ATRIBUTOS', text: '' },
-        { label: 'Físicos', text: 'Força ●●○○○', inline: true },
+        { label: 'ATRIBUTOS', text: '**Físicos**\nForça ●●○○○', inline: true },
+        { label: '', text: '**Sociais**\nCarisma ●●●●○', inline: true },
       ],
     };
     const { embed, components } = json(
@@ -242,6 +243,7 @@ describe('ficha no formato do sistema', () => {
           sheet: vampire,
           capabilities: ['sheet', 'dicePool', 'resources', 'actions', 'items', 'sheetImage'],
           lastRoll: { formula: 'Carisma + Persuasão, dificuldade 3', total: 4 },
+          portrait: 'https://foundry.example/worlds/rio/lucia.webp',
         }),
       ),
     );
@@ -250,14 +252,21 @@ describe('ficha no formato do sistema', () => {
     expect(embed.description).toBe(
       'Vampiro · Toreador · 12ª geração\nMundo online · Potência do Sangue 1',
     );
+    expect(embed.thumbnail?.url).toBe('https://foundry.example/worlds/rio/lucia.webp');
+    // duas colunas de meia largura: Fome sobre Vitalidade, Humanidade sobre Força de Vontade
     expect(embed.fields).toEqual([
-      { name: 'Fome 2/5', value: '🟥🟥🔲🔲🔲', inline: true },
-      { name: 'Humanidade 7 · 1 Mancha', value: '⬜⬜⬜⬜⬜⬜⬜🔲🔲🟧', inline: true },
-      { name: blank, value: blank, inline: true },
-      { name: 'Vitalidade 4/5 · 1 superficial', value: '🔲🔲🔲🔲🟧', inline: true },
-      { name: blank, value: blank, inline: true },
-      { name: 'ATRIBUTOS', value: blank, inline: false },
-      { name: 'Físicos', value: 'Força ●●○○○', inline: true },
+      {
+        name: 'Fome 2/5',
+        value: '🟥🟥🔲🔲🔲\n**Vitalidade 4/5 · 1 superficial**\n🔲🔲🔲🔲🟧',
+        inline: true,
+      },
+      {
+        name: 'Humanidade 7 · 1 Mancha',
+        value: '⬜⬜⬜⬜⬜⬜⬜🔲🔲🟧\n**Força de Vontade 6/6**\n🔲🔲🔲🔲🔲🔲',
+        inline: true,
+      },
+      { name: 'ATRIBUTOS', value: '**Físicos**\nForça ●●○○○', inline: true },
+      { name: blank, value: '**Sociais**\nCarisma ●●●●○', inline: true },
     ]);
     expect(embed.footer?.text).toBe(
       'Última rolagem: Carisma + Persuasão, dificuldade 3 · 4 sucessos',
