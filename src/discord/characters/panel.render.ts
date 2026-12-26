@@ -15,6 +15,7 @@ export const PANEL_IDS = {
   roll: 'panel/roll',
   repeat: 'panel/repeat',
   resources: 'panel/resources',
+  history: 'panel/history',
   sheet: 'panel/sheet',
   items: 'panel/items',
   section: 'sheet/section',
@@ -89,6 +90,7 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
   if (panel.capabilities.includes('items') && sheet.sections.length > 0) {
     view.push(button(PANEL_IDS.items, 'Itens'));
   }
+  view.push(button(PANEL_IDS.history, 'Histórico'));
   return {
     embeds: [embed],
     components: [play, view]

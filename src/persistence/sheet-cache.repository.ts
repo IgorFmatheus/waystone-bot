@@ -22,6 +22,10 @@ export class SheetCacheRepository {
       .get();
   }
 
+  listByTable(tableId: number): SheetCacheRow[] {
+    return this.database.db.select().from(sheetCache).where(eq(sheetCache.tableId, tableId)).all();
+  }
+
   /** Guarda nome e donos; a ficha salva antes continua lá. */
   saveOwners(owners: CachedOwners, now = new Date()): void {
     this.database.db

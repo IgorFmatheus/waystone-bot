@@ -181,3 +181,39 @@ export const mirroredMessages = sqliteTable(
 );
 
 export type MirroredMessageRow = typeof mirroredMessages.$inferSelect;
+
+/**
+ * Histórico de cada personagem: o que ele fez e o que aconteceu com ele, guardado por 90 dias.
+ * `visibility` segue os modos de rolagem: todos (dono e mestre), só o dono ou só o mestre.
+ */
+export const historyEntries = sqliteTable(
+  'history_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id').notNull(),
+    kind: text('kind', {
+      enum: ['action', 'resource', 'effect', 'item', 'combat', 'absent'],
+    }).notNull(),
+    text: text('text').notNull(),
+    visibility: text('visibility', { enum: ['all', 'owner', 'gm'] })
+      .notNull()
+      .default('all'),
+    combatId: text('combat_id'),
+    combatLabel: text('combat_label'),
+    round: integer('round'),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [
+    index('history_actor_idx').on(t.tableId, t.actorId, t.id),
+    index('history_created_idx').on(t.createdAt),
+  ],
+);
+
+export type HistoryRow = typeof historyEntries.$inferSelect;
+export type NewHistoryRow = typeof historyEntries.$inferInsert;
+export type HistoryVisibility = HistoryRow['visibility'];

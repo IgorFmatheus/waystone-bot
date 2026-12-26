@@ -7,6 +7,7 @@ import { FoundryModule } from '../foundry/foundry.module.js';
 import type { Env } from '../config/env.js';
 import { PersistenceModule } from '../persistence/persistence.module.js';
 import { ChatMirrorService } from './chat/chat-mirror.service.js';
+import { HistoryCommands } from './characters/history.commands.js';
 import { CharacterContext } from './characters/character-context.js';
 import { CharacterThreadsService } from './characters/character-threads.service.js';
 import { CharacterCommands } from './characters/character.commands.js';
@@ -65,6 +66,7 @@ import { WorldCommands } from './worlds/world.commands.js';
     ResourceCommands,
     ResourceAutocomplete,
     ChatMirrorService,
+    HistoryCommands,
   ],
 })
 export class DiscordModule {}

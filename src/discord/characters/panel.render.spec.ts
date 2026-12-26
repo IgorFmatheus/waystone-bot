@@ -72,8 +72,12 @@ describe('panelMessage', () => {
       'panel/resources/3/helena',
       'panel/sheet/3/helena',
       'panel/items/3/helena',
+      'panel/history/3/helena',
     ]);
-    expect(ids(panel({ capabilities: ['sheet'] }))).toEqual(['panel/sheet/3/helena']);
+    expect(ids(panel({ capabilities: ['sheet'] }))).toEqual([
+      'panel/sheet/3/helena',
+      'panel/history/3/helena',
+    ]);
   });
 
   it('oferece repetir a última rolagem', () => {

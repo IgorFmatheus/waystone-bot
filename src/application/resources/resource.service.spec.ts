@@ -11,7 +11,7 @@ describe('ResourceService', () => {
 
   beforeEach(() => {
     setup = tableWithAna();
-    service = new ResourceService(setup.characters, setup.audit, new WorldQueue());
+    service = new ResourceService(setup.characters, setup.audit, new WorldQueue(), setup.history);
   });
 
   it('altera o recurso, informa o quanto mudou e audita', async () => {

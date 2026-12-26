@@ -43,6 +43,13 @@
       "when": 1798247690847,
       "tag": "0005_add_mirrored_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798248017838,
+      "tag": "0006_add_history",
+      "breakpoints": true
     }
   ]
 }
