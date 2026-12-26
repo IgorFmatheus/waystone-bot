@@ -22,6 +22,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "db:generate": "drizzle-kit generate",
+    "foundry:diagnose": "node dist/foundry/playwright/diagnose.js",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "prepare": "husky"
   },
