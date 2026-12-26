@@ -146,8 +146,25 @@ export type FoundryEvent =
 export class WorldOfflineError extends UserError {
   override name = 'WorldOfflineError';
 
-  constructor() {
-    super('O mundo desta mesa está fechado no Foundry agora. Tente de novo quando o mestre abrir.');
+  constructor(
+    message = 'O mundo desta mesa está fechado no Foundry agora. Tente de novo quando o mestre abrir.',
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A instância está online, mas com outro mundo aberto. Para o bot é o mesmo que fechado: ele
+ * nunca mostra nem altera personagens de um mundo que não é o da mesa.
+ */
+export class OtherWorldOpenError extends WorldOfflineError {
+  override name = 'OtherWorldOpenError';
+
+  constructor(openWorld: string, tableWorld: string) {
+    super(
+      `A instância está com outro mundo aberto (${openWorld}), não o desta mesa ` +
+        `(${tableWorld}). Peça ao mestre para abrir ${tableWorld} no Foundry.`,
+    );
   }
 }
 
