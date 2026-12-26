@@ -220,14 +220,17 @@ export function readActor(actorId: string): ActorData | NotFound {
     ownerUserIds,
     system: (copy(actor.system, 0) ?? {}) as Record<string, unknown>,
     items: actor.items.contents.map((i) => {
-      // descrições em HTML pesam e o bot não as mostra
+      // a descrição vai à parte, cortada: imagens embutidas no HTML podem pesar muito
       const system = (copy(i.system, 0) ?? {}) as Record<string, unknown>;
+      const html = system.description;
       delete system.description;
+      const description = typeof html === 'string' ? html.slice(0, 20000) : '';
       return {
         id: i.id,
         name: i.name,
         type: i.type,
         ...(i.img ? { img: i.img } : {}),
+        ...(description ? { description } : {}),
         ...(typeof i.sort === 'number' ? { sort: i.sort } : {}),
         system,
       };

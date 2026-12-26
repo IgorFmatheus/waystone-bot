@@ -109,6 +109,8 @@ export function vampireWorld(): FakeWorld {
             id: 'lucia-fascinio',
             name: 'Fascínio',
             type: 'power',
+            description:
+              '<p>Os mortais ao redor sentem <strong>atração</strong> pelo vampiro.</p><p>Dura uma cena.</p>',
             system: { discipline: 'presence', level: 1, cost: 0, dicepool: {} },
           },
           {
@@ -126,7 +128,13 @@ export function vampireWorld(): FakeWorld {
             },
           },
           { id: 'lucia-celular', name: 'Celular', type: 'gear', system: {} },
-          { id: 'lucia-cla', name: 'Toreador', type: 'clan', system: {} },
+          {
+            id: 'lucia-cla',
+            name: 'Toreador',
+            type: 'clan',
+            description: '<p>Artistas e estetas, presos à beleza.</p>',
+            system: {},
+          },
           {
             id: 'lucia-seduzir',
             name: 'Seduzir na galeria',
@@ -154,7 +162,18 @@ export function vampireWorld(): FakeWorld {
               },
             },
           },
-          { id: 'lucia-predador', name: 'Sereia', type: 'predatorType', system: {} },
+          {
+            id: 'lucia-predador',
+            name: 'Sereia',
+            type: 'predatorType',
+            description: '<p>Caça seduzindo as vítimas.</p>',
+            system: {
+              dicepool: {
+                a: { path: 'attributes.charisma' },
+                b: { path: 'skills.persuasion' },
+              },
+            },
+          },
         ],
       },
       {

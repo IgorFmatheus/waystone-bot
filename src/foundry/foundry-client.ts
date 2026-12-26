@@ -31,6 +31,8 @@ export interface ItemData {
   img?: string;
   /** Dados do item no sistema, sem a descrição, como nível e custo de um poder. */
   system?: Record<string, unknown>;
+  /** Descrição do item em HTML, como o Foundry guarda; vem à parte do `system`. */
+  description?: string;
   /** Ordem manual do item na ficha, como a das rolagens salvas. */
   sort?: number;
 }

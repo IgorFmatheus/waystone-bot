@@ -20,6 +20,7 @@ import type {
 } from '../../foundry/foundry-client.js';
 import { decodePool, type PoolChoice } from '../core/dice-pool.js';
 import { UnsupportedError } from '../core/errors.js';
+import { itemDescription } from '../../common/html.js';
 import { GenericAdapter, itemSections } from '../core/generic-adapter.js';
 import type {
   Capability,
@@ -106,6 +107,7 @@ export class VampireAdapter extends GenericAdapter {
         traitSection('Atributos', actor, 'a', true),
         traitSection('Habilidades', actor, 's', false),
         disciplineSection(actor),
+        originSection(actor),
         ...itemSections({ items: actor.items.filter((i) => !HEADER_ITEMS.has(i.type)) }),
       ].filter((s) => s.rows.length > 0),
     };
@@ -130,6 +132,8 @@ export class VampireAdapter extends GenericAdapter {
       id: `saved.${roll.id}`,
       label: roll.name,
     }));
+    const predator = huntingRoll(actor);
+    if (predator) rolls.push(predator);
     if (hasHunger(actor)) {
       rolls.push({ id: 'rouse', label: 'Teste de sangue' });
       rolls.push({ id: 'mend', label: 'Curar com sangue' });
@@ -163,7 +167,18 @@ export class VampireAdapter extends GenericAdapter {
     if (req.rollId === 'remorse') return this.remorse(actor, req.mode);
     if (req.rollId.startsWith('saved.')) {
       const saved = savedRolls(actor).find((r) => `saved.${r.id}` === req.rollId);
-      if (saved) return this.rollSaved(actor, saved, req.mode);
+      if (saved) return this.rollItemPool(actor, saved, saved.name, req.mode);
+    }
+    if (req.rollId.startsWith('predator.')) {
+      const predator = predatorOf(actor);
+      if (predator && `predator.${predator.id}` === req.rollId) {
+        if (poolPaths(predator).length === 0) {
+          throw new UnsupportedError(
+            `O predador ${predator.name} não tem parada de caçada na ficha.`,
+          );
+        }
+        return this.rollItemPool(actor, predator, `Caçada: ${predator.name}`, req.mode);
+      }
     }
     if (req.rollId.startsWith('power.')) {
       const power = powers(actor).find((p) => `power.${p.id}` === req.rollId);
@@ -301,15 +316,23 @@ export class VampireAdapter extends GenericAdapter {
     return decorate(result, pool.difficulty);
   }
 
-  /** Rolagem salva na ficha: as características dela, mais o modificador, com Fome. */
-  private async rollSaved(actor: ActorData, roll: ItemData, mode: RollMode): Promise<RollResult> {
+  /**
+   * Parada guardada num item, como uma rolagem salva ou a caçada do predador: as
+   * características dela, mais o modificador, com Fome.
+   */
+  private async rollItemPool(
+    actor: ActorData,
+    roll: ItemData,
+    title: string,
+    mode: RollMode,
+  ): Promise<RollResult> {
     const size = savedPool(actor, roll);
     const dice = splitPool(size, hasHunger(actor) ? num(actor.system, 'hunger.value') : 0);
     const result = await this.foundry.systemRoll({
       system: 'wod5e',
       actorId: actor.id,
       mode,
-      title: roll.name,
+      title,
       basicDice: dice.basic,
       hungerDice: dice.hunger,
       difficulty: 0,
@@ -653,8 +676,48 @@ function disciplineOf(power: ItemData): string {
   return typeof id === 'string' ? (DISCIPLINES[id] ?? fallbackLabel(id)) : 'Disciplina';
 }
 
+/** "Toque do Oblívio (Oblívio, nível 3)": o nível é o do poder, não o da Disciplina. */
 function powerLabel(power: ItemData): string {
-  return `${power.name} (${disciplineOf(power)} ${String(num(power.system ?? {}, 'level'))})`;
+  return `${power.name} (${disciplineOf(power)}, nível ${String(num(power.system ?? {}, 'level'))})`;
+}
+
+function predatorOf(actor: ActorData): ItemData | undefined {
+  return actor.items.find((i) => i.type === 'predatorType');
+}
+
+/** "Raciocínio + Manha": as características de uma parada guardada num item. */
+function itemPoolLabel(actor: ActorData, item: ItemData): string {
+  return poolPaths(item)
+    .map((path) => pathTrait(actor, path)?.label ?? fallbackLabel(path.split('.').at(-1) ?? path))
+    .join(' + ');
+}
+
+/** A caçada do tipo de predador, quando ele tem parada na ficha. */
+function huntingRoll(actor: ActorData): RollOption | undefined {
+  const predator = predatorOf(actor);
+  if (!predator || poolPaths(predator).length === 0) return undefined;
+  return { id: `predator.${predator.id}`, label: `Caçada: ${predator.name}` };
+}
+
+/** Clã e tipo de predador, com a descrição de cada um e a rolagem de caçada. */
+function originSection(actor: ActorData): SheetSection {
+  const rows: SheetSection['rows'] = [];
+  for (const [type, title] of [
+    ['clan', 'Clã'],
+    ['predatorType', 'Predador'],
+  ] as const) {
+    const item = actor.items.find((i) => i.type === type);
+    if (!item) continue;
+    const description = itemDescription(item.description);
+    const hunt = type === 'predatorType' && poolPaths(item).length > 0;
+    rows.push({
+      label: `${title}: ${item.name}`,
+      value: hunt ? `caçada: ${itemPoolLabel(actor, item)}` : '',
+      ...(hunt ? { rollId: `predator.${item.id}` } : {}),
+      ...(description ? { description } : {}),
+    });
+  }
+  return { label: 'Clã e predador', rows };
 }
 
 /** Disciplinas com os poderes de cada uma; poderes com parada ou custo podem ser rolados. */
@@ -666,10 +729,12 @@ function disciplineSection(actor: ActorData): SheetSection {
     for (const power of powers(actor).filter((p) => p.system?.discipline === id)) {
       const level = num(power.system ?? {}, 'level');
       const cost = num(power.system ?? {}, 'cost');
+      const description = itemDescription(power.description);
       rows.push({
         label: `↳ ${power.name}`,
         value: `nível ${String(level)}${cost > 0 ? `, ${String(cost)} Teste de sangue` : ''}`,
         rollId: `power.${power.id}`,
+        ...(description ? { description } : {}),
       });
     }
   }

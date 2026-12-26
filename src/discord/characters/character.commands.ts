@@ -23,7 +23,13 @@ import type { TableRow } from '../../persistence/schema.js';
 import { replyWithError } from '../interaction-errors.js';
 import { CharacterContext } from './character-context.js';
 import { CharacterThreadsService } from './character-threads.service.js';
-import { ITEMS_TAB, PANEL_IDS, sheetMessage } from './panel.render.js';
+import {
+  descriptionMessage,
+  ITEMS_TAB,
+  itemsTab,
+  PANEL_IDS,
+  sheetMessage,
+} from './panel.render.js';
 
 const GUILD_ONLY = [InteractionContextType.Guild];
 
@@ -123,6 +129,31 @@ export class CharacterCommands {
     }
   }
 
+  @StringSelect(`${PANEL_IDS.describe}/:tableId/:actorId`)
+  async describe(
+    @Context() [interaction]: StringSelectContext,
+    @SelectedStrings() [choice]: string[],
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw new UserError('Use este menu no servidor.');
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const table = this.context.table(interaction, tableId);
+      await this.characters.assertCanView(
+        table,
+        actorId,
+        interaction.user.id,
+        this.context.who(interaction, table).isGm,
+        { offline: true },
+      );
+      const sheet = await this.characters.sheet(table, actorId);
+      await interaction.editReply(descriptionMessage(sheet, choice ?? ''));
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
   private async fromPanel(
     interaction: ButtonInteraction,
     tableId: string,
@@ -153,6 +184,7 @@ export class CharacterCommands {
       { offline: true },
     );
     const sheet = await this.characters.sheet(table, actorId);
-    await interaction.editReply(sheetMessage(sheet, table.id, tab));
+    const index = tab === ITEMS_TAB ? itemsTab(sheet) : tab;
+    await interaction.editReply(sheetMessage(sheet, table.id, index));
   }
 }

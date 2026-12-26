@@ -54,6 +54,7 @@ describe('VampireAdapter', () => {
       'Atributos',
       'Habilidades',
       'Disciplinas',
+      'Clã e predador',
       'Gear',
     ]);
     expect(sheet.sections[0]?.rows[0]).toEqual({ label: 'Força', value: '●●○○○' });
@@ -107,6 +108,46 @@ describe('VampireAdapter', () => {
     expect(systemRoll).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Seduzir na galeria', basicDice: 6, hungerDice: 2 }),
     );
+  });
+
+  it('rola a caçada do tipo de predador, com a parada dele', async () => {
+    const { adapter, foundry } = setup();
+    const systemRoll = vi.spyOn(foundry, 'systemRoll');
+
+    expect(await adapter.listRolls('lucia')).toContainEqual({
+      id: 'predator.lucia-predador',
+      label: 'Caçada: Sereia',
+    });
+    // Carisma 4 + Persuasão 3, com 2 dados de Fome
+    await adapter.roll('lucia', { rollId: 'predator.lucia-predador', mode: 'publicroll' });
+    expect(systemRoll).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Caçada: Sereia', basicDice: 5, hungerDice: 2 }),
+    );
+  });
+
+  it('mostra clã e predador com descrição, e o poder com o nível dele', async () => {
+    const { adapter } = setup();
+    const sheet = await adapter.getSheet('lucia');
+
+    expect(sheet.sections.find((s) => s.label === 'Clã e predador')?.rows).toEqual([
+      { label: 'Clã: Toreador', value: '', description: 'Artistas e estetas, presos à beleza.' },
+      {
+        label: 'Predador: Sereia',
+        value: 'caçada: Carisma + Persuasão',
+        rollId: 'predator.lucia-predador',
+        description: 'Caça seduzindo as vítimas.',
+      },
+    ]);
+    expect(sheet.sections.find((s) => s.label === 'Disciplinas')?.rows).toContainEqual({
+      label: '↳ Fascínio',
+      value: 'nível 1',
+      rollId: 'power.lucia-fascinio',
+      description: 'Os mortais ao redor sentem **atração** pelo vampiro.\nDura uma cena.',
+    });
+    expect(await adapter.listRolls('lucia')).toContainEqual({
+      id: 'power.lucia-olhar',
+      label: 'Olhar Aterrorizante (Presença, nível 2)',
+    });
   });
 
   it('carniçais não têm Fome nem Teste de sangue', async () => {

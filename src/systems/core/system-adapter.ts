@@ -57,7 +57,13 @@ export interface SheetTab {
 
 export interface SheetSection {
   label: string;
-  rows: { label: string; value: string; rollId?: string }[];
+  rows: {
+    label: string;
+    value: string;
+    rollId?: string;
+    /** Descrição em texto do Discord, que a ficha mostra em "Ver descrição". */
+    description?: string;
+  }[];
 }
 
 export interface SheetView {
