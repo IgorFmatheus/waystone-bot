@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildProject, parseEnv, quoteEnv } from './deploy-hostinger.js';
+import { parse } from 'yaml';
+import { buildProject, composeString, parseEnv, quoteEnv } from './deploy-hostinger.js';
 
 const template = readFileSync(new URL('../deploy/compose.yaml', import.meta.url), 'utf8');
 
@@ -18,26 +19,41 @@ describe('deploy na Hostinger', () => {
     expect(() => parseEnv('sem igual')).toThrow(/linha 1/);
   });
 
-  it('guarda os valores entre aspas simples, para o Compose não ler $ como variável', () => {
+  it('guarda os valores entre aspas simples, dentro do limite do Docker Manager', () => {
     expect(quoteEnv('A', 's3$nha')).toBe("'s3$nha'");
     expect(() => quoteEnv('A', "it's")).toThrow(/aspas simples/);
+    expect(() => quoteEnv('A', 'x'.repeat(257))).toThrow(/256 caracteres/);
   });
 
-  it('monta o Compose com as chaves do WAYSTONE_ENV e o .env com imagem e instâncias', () => {
+  it('escreve o texto como string do YAML, com o $ dobrado para o Compose', () => {
+    const text = 'senha: "p$s" # ação\n\tfim';
+
+    expect(parse(`v: ${composeString(text)}`)).toEqual({ v: 'senha: "p$$s" # ação\n\tfim' });
+  });
+
+  it('monta o Compose com o instances.yaml e as chaves do WAYSTONE_ENV', () => {
+    const instancesYaml = "instancias:\n  - id: vampire\n    url: 'https://x/$1'\n";
     const project = buildProject({
       template,
       image: 'ghcr.io/dono/waystone-bot:abc123',
       env: 'DISCORD_TOKEN=t\nFOUNDRY_VAMPIRE_SENHA=p$\nFOUNDRY_CLIENT=fake',
-      instancesYaml: 'instancias: []\n',
+      instancesYaml,
     });
+    const compose = parse(project.content) as {
+      configs: { instances: { content: string } };
+      services: { waystone: { environment: Record<string, string> } };
+    };
 
-    expect(project.content).toContain(
-      '      DISCORD_TOKEN: ${DISCORD_TOKEN}\n      FOUNDRY_VAMPIRE_SENHA: ${FOUNDRY_VAMPIRE_SENHA}',
-    );
-    expect(project.content).not.toContain('FOUNDRY_CLIENT: ${FOUNDRY_CLIENT}');
+    expect(compose.configs.instances.content).toBe(instancesYaml.split('$').join('$$'));
+    expect(compose.services.waystone.environment).toEqual({
+      FOUNDRY_CLIENT: 'playwright',
+      DATABASE_PATH: '/app/data/waystone.sqlite',
+      INSTANCES_FILE: '/app/instances.yaml',
+      DISCORD_TOKEN: '${DISCORD_TOKEN}',
+      FOUNDRY_VAMPIRE_SENHA: '${FOUNDRY_VAMPIRE_SENHA}',
+    });
     expect(project.environment.split('\n')).toEqual([
       "WAYSTONE_IMAGE='ghcr.io/dono/waystone-bot:abc123'",
-      `INSTANCES_BASE64='${Buffer.from('instancias: []\n').toString('base64')}'`,
       "DISCORD_TOKEN='t'",
       "FOUNDRY_VAMPIRE_SENHA='p$'",
     ]);

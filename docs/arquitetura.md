@@ -368,7 +368,7 @@ O bot roda como um projeto próprio no Docker Manager da Hostinger, o `waystone`
 
 - **Rede:** o projeto fica fora da rede do Compose do Foundry, então o bot acessa cada instância pelo endereço público dela, em `instances.yaml`.
 - **Dados:** o SQLite fica em `/opt/waystone/data` na VPS, fora do projeto, porque cada deploy substitui o projeto inteiro. Um serviço curto, `waystone-data`, dá a pasta ao usuário do contêiner antes de o bot subir.
-- **Configuração:** o Docker Manager só recebe variáveis, então o `instances.yaml` chega em base64, em `INSTANCES_BASE64`.
+- **Configuração:** o Docker Manager limita cada variável a 256 caracteres, então o `instances.yaml` vai dentro do Compose, como um `config` montado em `/app/instances.yaml`.
 - **Imagem:** a oficial do Playwright, que não tem suporte oficial ao Alpine, com versão fixada e `shm_size: 1gb`.
 - **Memória:** limite de 6 GB no contêiner, dos 14 GB livres na VPS de 32 GB. Pela estimativa de até 800 MB por mundo, cabem cerca de 6 mundos simultâneos, a confirmar com medição.
 - **Canvas:** desabilitado no usuário do bot para poupar recursos; só volta se o bot enviar imagens do mapa.

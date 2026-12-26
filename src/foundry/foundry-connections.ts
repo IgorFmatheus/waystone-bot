@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
-import { readInstances, type FoundryInstanceConfig } from '../config/instances.js';
+import { loadInstances, type FoundryInstanceConfig } from '../config/instances.js';
 import { FakeFoundryClient } from './fake/fake-foundry-client.js';
 import { sampleWorld, vampireWorld } from './fake/sample-world.js';
 import type { FoundryClient } from './foundry-client.js';
@@ -34,8 +34,7 @@ export class FoundryConnections
   async onModuleInit() {
     const file = this.config.get('INSTANCES_FILE', { infer: true });
     const mode = this.config.get('FOUNDRY_CLIENT', { infer: true });
-    const base64 = this.config.get('INSTANCES_BASE64', { infer: true });
-    const instances = await readInstances({ file, base64 }).catch((error: unknown) => {
+    const instances = await loadInstances(file).catch((error: unknown) => {
       if (isMissingFile(error)) {
         throw new Error(
           `Arquivo de instâncias não encontrado: ${file}. Copie o instances.example.yaml.`,
