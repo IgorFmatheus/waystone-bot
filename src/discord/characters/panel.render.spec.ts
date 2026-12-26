@@ -180,3 +180,20 @@ describe('resourceLines', () => {
     ).toEqual(['**Vitalidade** 4 / 5\n▰▰▰▰▰▰▰▰▱▱ 1 superficial, 0 agravado']);
   });
 });
+
+describe('painel de sistemas com parada e ações', () => {
+  it('mostra Rolar e Ações para Vampiro', () => {
+    const message = panelMessage(
+      panel({ capabilities: ['sheet', 'dicePool', 'resources', 'actions'] }),
+    );
+    const ids = json(message).components.map((c) => (c as { custom_id?: string }).custom_id);
+
+    expect(ids).toEqual([
+      'panel/roll/3/helena',
+      'panel/actions/3/helena',
+      'panel/resources/3/helena',
+      'panel/sheet/3/helena',
+      'panel/history/3/helena',
+    ]);
+  });
+});

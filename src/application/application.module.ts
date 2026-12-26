@@ -3,6 +3,7 @@ import { FoundryModule } from '../foundry/foundry.module.js';
 import { PersistenceModule } from '../persistence/persistence.module.js';
 import { SystemsModule } from '../systems/systems.module.js';
 import { CharacterService } from './characters/character.service.js';
+import { ActionService } from './actions/action.service.js';
 import { HistoryService } from './history/history.service.js';
 import { ResourceService } from './resources/resource.service.js';
 import { RollService } from './rolls/roll.service.js';
@@ -22,6 +23,7 @@ import { WorldRegistrationService } from './worlds/world-registration.service.js
     WorldQueue,
     HistoryService,
     MaintenanceService,
+    ActionService,
     RollService,
     ResourceService,
   ],
@@ -33,6 +35,7 @@ import { WorldRegistrationService } from './worlds/world-registration.service.js
     RollService,
     ResourceService,
     HistoryService,
+    ActionService,
   ],
 })
 export class ApplicationModule {}

@@ -36,7 +36,7 @@ export class RollPublisher {
   ): Promise<PublishedRoll> {
     const thread = this.threads.findByActor(table.id, actorId);
     const card = { content: `${userMention(roller.userId)} rolou`, embeds: [rollResult(outcome)] };
-    const total = String(outcome.result.total);
+    const total = outcome.result.summary ?? String(outcome.result.total);
     let published: PublishedRoll;
     switch (outcome.mode) {
       case 'publicroll':
