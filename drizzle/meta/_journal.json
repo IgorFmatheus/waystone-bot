@@ -29,6 +29,13 @@
       "when": 1798242280019,
       "tag": "0003_add_audit_and_last_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798246024257,
+      "tag": "0004_add_sheet_cache",
+      "breakpoints": true
     }
   ]
 }

@@ -132,3 +132,26 @@ export const auditLog = sqliteTable(
 
 export type AuditRow = typeof auditLog.$inferSelect;
 export type NewAuditRow = typeof auditLog.$inferInsert;
+
+/**
+ * Última ficha lida de cada personagem, para o painel e o /sheet com o mundo fechado. Os
+ * donos ficam junto porque a permissão também precisa ser conferida offline.
+ */
+export const sheetCache = sqliteTable(
+  'sheet_cache',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id').notNull(),
+    actorName: text('actor_name').notNull(),
+    ownerUserIds: text('owner_user_ids', { mode: 'json' }).$type<string[]>().notNull(),
+    /** `SheetView` do adaptador; vazio até a primeira leitura da ficha inteira. */
+    sheet: text('sheet', { mode: 'json' }).$type<Record<string, unknown>>(),
+    savedAt: integer('saved_at', { mode: 'timestamp' }).notNull(),
+  },
+  (t) => [uniqueIndex('sheet_cache_actor_unique').on(t.tableId, t.actorId)],
+);
+
+export type SheetCacheRow = typeof sheetCache.$inferSelect;

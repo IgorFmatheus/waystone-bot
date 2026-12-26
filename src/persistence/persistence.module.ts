@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SheetCacheRepository } from './sheet-cache.repository.js';
 import { AuditRepository } from './audit.repository.js';
 import { CharacterThreadsRepository } from './character-threads.repository.js';
 import { DatabaseService } from './database.service.js';
@@ -12,7 +13,14 @@ import { TablesRepository } from './tables.repository.js';
     LinksRepository,
     CharacterThreadsRepository,
     AuditRepository,
+    SheetCacheRepository,
   ],
-  exports: [TablesRepository, LinksRepository, CharacterThreadsRepository, AuditRepository],
+  exports: [
+    TablesRepository,
+    LinksRepository,
+    CharacterThreadsRepository,
+    AuditRepository,
+    SheetCacheRepository,
+  ],
 })
 export class PersistenceModule {}
