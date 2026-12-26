@@ -1,0 +1,30 @@
+# Projeto do bot no Docker Manager da Hostinger. O deploy (scripts/deploy-hostinger.ts) manda
+# este arquivo pela API, com a imagem do commit e as variáveis do secret WAYSTONE_ENV, que o
+# Docker Manager grava no .env do projeto. Não rode este arquivo à mão sem esse .env.
+services:
+  # a pasta dos dados na VPS nasce de root; o bot roda como pwuser e precisa escrever nela
+  waystone-data:
+    image: ${WAYSTONE_IMAGE}
+    user: root
+    entrypoint: ['chown', '-R', 'pwuser:pwuser', '/app/data']
+    volumes:
+      - /opt/waystone/data:/app/data
+    restart: 'no'
+
+  waystone:
+    image: ${WAYSTONE_IMAGE}
+    depends_on:
+      waystone-data:
+        condition: service_completed_successfully
+    environment:
+      FOUNDRY_CLIENT: playwright
+      DATABASE_PATH: /app/data/waystone.sqlite
+      INSTANCES_BASE64: ${INSTANCES_BASE64}
+      # variáveis do WAYSTONE_ENV
+    # fora do projeto, o SQLite sobrevive a cada deploy, que substitui o projeto inteiro
+    volumes:
+      - /opt/waystone/data:/app/data
+    mem_limit: 6g
+    shm_size: 1gb
+    init: true
+    restart: unless-stopped
