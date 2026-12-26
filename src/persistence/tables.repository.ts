@@ -36,6 +36,10 @@ export class TablesRepository {
       .run();
   }
 
+  listByInstance(instanceId: string): TableRow[] {
+    return this.database.db.select().from(tables).where(eq(tables.instanceId, instanceId)).all();
+  }
+
   listByGuild(guildId: string): TableRow[] {
     return this.database.db.select().from(tables).where(eq(tables.guildId, guildId)).all();
   }

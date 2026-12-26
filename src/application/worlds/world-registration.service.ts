@@ -16,6 +16,12 @@ export interface WorldPreview {
   supportLevel: SupportLevel;
 }
 
+/** Uma instância em que o usuário é mestre, com os servidores dela e as mesas de cada um. */
+export interface InstanceOverview {
+  instanceId: string;
+  servers: { guildId: string; tables: Pick<TableRow, 'worldTitle' | 'status'>[] }[];
+}
+
 /** Categoria, canais e cargos criados no Discord para a mesa. */
 export interface TableResources {
   categoryId: string;
@@ -37,6 +43,28 @@ export class WorldRegistrationService {
   /** Instâncias que este mestre pode cadastrar neste servidor. */
   authorizedInstances(guildId: string, userId: string): FoundryInstanceConfig[] {
     return this.foundry.instances().filter((i) => canManageInstance(i, guildId, userId));
+  }
+
+  /**
+   * As instâncias em que o usuário é mestre, de qualquer servidor: ele mesmo foi autorizado
+   * nelas, então ver os servidores de cada uma não expõe outro mestre.
+   */
+  overview(userId: string): InstanceOverview[] {
+    return this.foundry
+      .instances()
+      .filter((i) => i.mestres.includes(userId))
+      .map((i) => {
+        const tables = this.tables.listByInstance(i.id);
+        return {
+          instanceId: i.id,
+          servers: i.servidores.map((guildId) => ({
+            guildId,
+            tables: tables
+              .filter((t) => t.guildId === guildId)
+              .map(({ worldTitle, status }) => ({ worldTitle, status })),
+          })),
+        };
+      });
   }
 
   /** Confere a autorização e o mundo ativo da instância, sem alterar nada. */

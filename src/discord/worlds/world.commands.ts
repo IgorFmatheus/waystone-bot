@@ -25,6 +25,7 @@ import {
   previewMessage,
 } from './world-add.messages.js';
 import { WorldChannelsService } from './world-channels.service.js';
+import { instancesMessage } from './world-instances.messages.js';
 import {
   REMOVE_CANCEL_ID,
   REMOVE_CONFIRM_PREFIX,
@@ -120,6 +121,27 @@ export class WorldCommands {
   @Button(CANCEL_ID)
   async cancel(@Context() [interaction]: ButtonContext) {
     await interaction.update({ content: 'Cadastro cancelado.', embeds: [], components: [] });
+  }
+
+  @Subcommand({
+    name: 'instances',
+    description: 'Lista as instâncias em que você é mestre e o servidor de cada uma',
+  })
+  async instances(@Context() [interaction]: SlashCommandContext) {
+    try {
+      if (!interaction.inCachedGuild()) throw new UserError('Use este comando em um servidor.');
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const guilds = interaction.client.guilds.cache;
+      await interaction.editReply(
+        instancesMessage(
+          this.worlds.overview(interaction.user.id),
+          (id) => guilds.get(id)?.name,
+          interaction.guildId,
+        ),
+      );
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
   }
 
   @UseInterceptors(TableAutocomplete)
