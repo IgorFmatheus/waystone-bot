@@ -27,7 +27,7 @@ function serverLine(
   return `• ${title}\n  ${tables}`;
 }
 
-/** As instâncias em que o usuário é mestre e de qual servidor é cada uma. */
+/** Todas as instâncias e de qual servidor é cada uma. */
 export function instancesMessage(
   overview: InstanceOverview[],
   guildName: GuildName,
@@ -35,13 +35,12 @@ export function instancesMessage(
 ): InteractionEditReplyOptions {
   if (overview.length === 0) {
     return {
-      content:
-        'Você não é mestre de nenhuma instância. Peça para incluírem seu ID no instances.yaml.',
+      content: 'Nenhuma instância no instances.yaml.',
     };
   }
   const embed = new EmbedBuilder()
     .setTitle('Instâncias do Foundry')
-    .setDescription('As instâncias em que você é mestre e os servidores de cada uma.')
+    .setDescription('As instâncias do instances.yaml e os servidores de cada uma.')
     .addFields(
       overview.slice(0, MAX_FIELDS).map((instance) => {
         const value = instance.servers

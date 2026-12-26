@@ -125,7 +125,7 @@ export class WorldCommands {
 
   @Subcommand({
     name: 'instances',
-    description: 'Lista as instâncias em que você é mestre e o servidor de cada uma',
+    description: 'Lista todas as instâncias do Foundry e o servidor de cada uma',
   })
   async instances(@Context() [interaction]: SlashCommandContext) {
     try {
@@ -133,11 +133,7 @@ export class WorldCommands {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const guilds = interaction.client.guilds.cache;
       await interaction.editReply(
-        instancesMessage(
-          this.worlds.overview(interaction.user.id),
-          (id) => guilds.get(id)?.name,
-          interaction.guildId,
-        ),
+        instancesMessage(this.worlds.overview(), (id) => guilds.get(id)?.name, interaction.guildId),
       );
     } catch (error) {
       await replyWithError(interaction, error, this.logger);

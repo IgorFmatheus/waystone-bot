@@ -52,7 +52,7 @@ Uma vez por dia, na hora local de `DAILY_RESTART_HOUR` (6 por padrão; ajuste o 
    `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=361045814288`
 3. Coloque o ID do servidor em `DISCORD_DEV_GUILD_ID`, para os comandos aparecerem na hora.
 4. Em `instances.yaml`, ponha o ID do servidor em `servidores` e o seu em `mestres`.
-5. Rode `/world add` e escolha a instância. `/world instances` mostra as instâncias em que você é mestre, de qual servidor é cada uma e a mesa cadastrada em cada servidor. Para desfazer, use `/world remove`: os cargos e o cadastro saem, e os canais ficam arquivados.
+5. Rode `/world add` e escolha a instância. `/world instances` mostra todas as instâncias, de qual servidor é cada uma e a mesa cadastrada em cada servidor. Para desfazer, use `/world remove`: os cargos e o cadastro saem, e os canais ficam arquivados.
 6. Em um canal da mesa, convide jogadores com `/player link`, ou peça para eles usarem `/link`. O vínculo vale quando o mestre e o jogador confirmam; no mundo simulado, os usuários do Foundry são Ana, Bruno e Carla.
 7. Ao ativar o vínculo, o personagem selecionado no usuário do Foundry ganha um tópico privado em `#personagens`, com o painel fixado (Ana tem Helena, Bruno tem Doran; Carla não tem personagem). Sem personagem selecionado, vale a ficha de que o usuário é dono, se for uma só; fichas de grupo não contam. `/panel` recria o painel e `/sheet` mostra a ficha.
 8. No painel, **Rolar** abre a tela de rolagem e **Recursos** ajusta valores com −, + e desfazer. Os comandos `/roll` e `/resource` fazem o mesmo. A rolagem pública vai para `#mesa`, a privada para o tópico e `#mestre`, a cega só para `#mestre`, e a própria fica só com quem rolou.

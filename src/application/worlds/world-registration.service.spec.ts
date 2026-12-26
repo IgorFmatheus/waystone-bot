@@ -77,7 +77,7 @@ describe('WorldRegistrationService', () => {
     ]);
   });
 
-  it('resume as instâncias do mestre, com os servidores e as mesas de cada um', () => {
+  it('resume todas as instâncias, com os servidores e as mesas de cada um', () => {
     tables.insert({
       guildId: GUILD,
       instanceId: 'vampire',
@@ -88,19 +88,19 @@ describe('WorldRegistrationService', () => {
       ...RESOURCES,
     });
 
-    const overview = service.overview(GM);
+    const overview = service.overview();
 
     expect(overview.map((i) => i.instanceId)).toEqual([
       'vampire',
       'wildlands',
       'fechada',
       'outro-servidor',
+      'outro-mestre',
     ]);
     expect(overview[0]?.servers).toEqual([
       { guildId: GUILD, tables: [{ worldTitle: 'Crônicas', status: 'active' }] },
     ]);
     expect(overview[3]?.servers).toEqual([{ guildId: '999', tables: [] }]);
-    expect(service.overview('ninguem')).toEqual([]);
   });
 
   it('mostra o mundo ativo e o nível de suporte do sistema', async () => {

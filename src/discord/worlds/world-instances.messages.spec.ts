@@ -30,7 +30,7 @@ describe('instancesMessage', () => {
     expect(fields[1]?.value).toBe('• `3` · o bot não está neste servidor\n  sem mesa cadastrada');
   });
 
-  it('avisa quem não é mestre de nenhuma instância', () => {
-    expect(instancesMessage([], () => undefined, '1').content).toMatch(/não é mestre/);
+  it('avisa quando não há instâncias', () => {
+    expect(instancesMessage([], () => undefined, '1').content).toMatch(/Nenhuma instância/);
   });
 });
