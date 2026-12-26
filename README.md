@@ -163,7 +163,8 @@ Em Settings → Environments do GitHub, crie o ambiente `production` com:
 | Secret   | `WAYSTONE_ENV`      | O `.env` de produção: `DISCORD_TOKEN`, a senha de cada instância (`senhaEnv`) e os opcionais |
 | Secret   | `INSTANCES_YAML`    | O `instances.yaml` de produção, inteiro                                                      |
 
-- **WAYSTONE_ENV:** uma variável por linha, como no `.env`. Valores com aspas simples ou quebra de linha são recusados. `FOUNDRY_CLIENT`, `DATABASE_PATH`, `INSTANCES_FILE` e `INSTANCES_BASE64` ficam de fora, porque o deploy define essas.
+- **WAYSTONE_ENV:** uma variável por linha, como no `.env`. Valores com aspas simples, quebra de linha ou mais de 256 caracteres, o limite do Docker Manager, são recusados. `FOUNDRY_CLIENT`, `DATABASE_PATH` e `INSTANCES_FILE` ficam de fora, porque o deploy define essas.
+- **INSTANCES_YAML:** vai dentro do próprio Compose, como um `config` montado em `/app/instances.yaml`, e não como variável. Por isso aparece no Docker Manager; ele não tem segredos, porque as senhas ficam no `WAYSTONE_ENV`.
 - **Endereço do Foundry:** o bot roda num projeto próprio, fora da rede do Compose do Foundry. Use no `instances.yaml` o endereço público, como `https://foundry.exemplo.com/`, e não o nome do serviço.
 - **Imagem pública:** depois do primeiro deploy, abra o pacote `waystone-bot` em Packages no GitHub e mude a visibilidade para pública em Package settings. Sem isso, a VPS não consegue baixar a imagem. Rode o workflow de novo em seguida. A imagem não leva segredos: `.env` e `instances.yaml` ficam fora dela.
 - **Um bot por vez:** pare o bot local enquanto o da VPS estiver no ar. Os dois usam o mesmo token do Discord e o mesmo usuário do Foundry, que só aceita uma sessão.

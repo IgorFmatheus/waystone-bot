@@ -1,6 +1,13 @@
 # Projeto do bot no Docker Manager da Hostinger. O deploy (scripts/deploy-hostinger.ts) manda
 # este arquivo pela API, com a imagem do commit e as variáveis do secret WAYSTONE_ENV, que o
 # Docker Manager grava no .env do projeto. Não rode este arquivo à mão sem esse .env.
+
+# O instances.yaml vem do secret INSTANCES_YAML, dentro do próprio Compose: o Docker Manager
+# limita cada variável a 256 caracteres. Ele não tem segredos; as senhas ficam no WAYSTONE_ENV.
+configs:
+  instances:
+    content: '' # o deploy troca pelo conteúdo do INSTANCES_YAML
+
 services:
   # a pasta dos dados na VPS nasce de root; o bot roda como pwuser e precisa escrever nela
   waystone-data:
@@ -19,8 +26,12 @@ services:
     environment:
       FOUNDRY_CLIENT: playwright
       DATABASE_PATH: /app/data/waystone.sqlite
-      INSTANCES_BASE64: ${INSTANCES_BASE64}
+      INSTANCES_FILE: /app/instances.yaml
       # variáveis do WAYSTONE_ENV
+    configs:
+      - source: instances
+        target: /app/instances.yaml
+        mode: 0444
     # fora do projeto, o SQLite sobrevive a cada deploy, que substitui o projeto inteiro
     volumes:
       - /opt/waystone/data:/app/data

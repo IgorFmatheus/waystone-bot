@@ -1,7 +1,7 @@
 /**
  * Deploy do bot no Docker Manager da Hostinger, pela API da VPS. Monta o Compose de
- * `deploy/compose.yaml` com as variáveis do secret WAYSTONE_ENV, manda o projeto, espera a
- * ação terminar e confere se o contêiner do bot está rodando.
+ * `deploy/compose.yaml` com o instances.yaml e as variáveis do secret WAYSTONE_ENV, manda o
+ * projeto, espera a ação terminar e confere se o contêiner do bot está rodando.
  *
  * Uso, com as variáveis de ambiente abaixo: `node scripts/deploy-hostinger.ts`
  * - HOSTINGER_API_KEY: token da API da Hostinger (hPanel → Perfil → API)
@@ -16,15 +16,12 @@ import { readFileSync } from 'node:fs';
 const API = 'https://developers.hostinger.com/api/vps/v1/virtual-machines';
 /** Limite da API para o Compose e para as variáveis. */
 const MAX_CONTENT = 8192;
+/** O Docker Manager recusa variáveis maiores que isso. */
+const MAX_VARIABLE = 256;
 const MARKER = '      # variáveis do WAYSTONE_ENV';
+const INSTANCES_MARKER = "    content: '' # o deploy troca pelo conteúdo do INSTANCES_YAML";
 /** Variáveis que o próprio deploy define; no WAYSTONE_ENV, ficam de fora. */
-const RESERVED = new Set([
-  'WAYSTONE_IMAGE',
-  'INSTANCES_BASE64',
-  'INSTANCES_FILE',
-  'FOUNDRY_CLIENT',
-  'DATABASE_PATH',
-]);
+const RESERVED = new Set(['WAYSTONE_IMAGE', 'INSTANCES_FILE', 'FOUNDRY_CLIENT', 'DATABASE_PATH']);
 const KEY = /^[A-Z_][A-Z0-9_]*$/;
 
 /** Lê um .env: `CHAVE=valor` por linha, com aspas opcionais, `export` e comentários com #. */
@@ -56,7 +53,20 @@ export function quoteEnv(key: string, value: string): string {
   if (value.includes("'") || /[\r\n]/.test(value)) {
     throw new Error(`O valor de ${key} não pode ter aspas simples nem quebra de linha.`);
   }
+  if (value.length > MAX_VARIABLE) {
+    throw new Error(
+      `O valor de ${key} passa de ${String(MAX_VARIABLE)} caracteres, o limite do Docker Manager.`,
+    );
+  }
   return `'${value}'`;
+}
+
+/**
+ * Texto como string do YAML entre aspas duplas, que aceita os escapes do JSON. O `$` dobra
+ * para o Compose não ler como variável.
+ */
+export function composeString(text: string): string {
+  return JSON.stringify(text.replaceAll('$', '$$$$'));
 }
 
 export interface DeployInput {
@@ -72,22 +82,20 @@ export function buildProject(input: DeployInput): {
   environment: string;
   skipped: string[];
 } {
-  if (!input.template.includes(MARKER)) {
-    throw new Error('deploy/compose.yaml perdeu a linha que marca as variáveis do WAYSTONE_ENV.');
+  for (const marker of [MARKER, INSTANCES_MARKER]) {
+    if (!input.template.includes(marker)) {
+      throw new Error(`deploy/compose.yaml perdeu a linha: ${marker.trim()}`);
+    }
   }
   const vars = parseEnv(input.env);
   const skipped = [...vars.keys()].filter((key) => RESERVED.has(key));
   const own = [...vars].filter(([key]) => !RESERVED.has(key));
-  const all: [string, string][] = [
-    ['WAYSTONE_IMAGE', input.image],
-    ['INSTANCES_BASE64', Buffer.from(input.instancesYaml, 'utf8').toString('base64')],
-    ...own,
-  ];
+  const all: [string, string][] = [['WAYSTONE_IMAGE', input.image], ...own];
   const environment = all.map(([key, value]) => `${key}=${quoteEnv(key, value)}`).join('\n');
-  const content = input.template.replace(
-    MARKER,
-    [MARKER, ...own.map(([key]) => `      ${key}: \${${key}}`)].join('\n'),
-  );
+  const content = input.template
+    .replace(MARKER, [MARKER, ...own.map(([key]) => `      ${key}: \${${key}}`)].join('\n'))
+    // função, para o `$$` do texto não virar padrão de substituição
+    .replace(INSTANCES_MARKER, () => `    content: ${composeString(input.instancesYaml)}`);
   for (const [name, text] of [
     ['O Compose', content],
     ['As variáveis', environment],
