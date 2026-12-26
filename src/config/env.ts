@@ -10,6 +10,8 @@ export const envSchema = z.object({
   /** Pasta com perfis de sistema em JSON, além dos que vêm com o bot. */
   PROFILES_DIR: z.preprocess(emptyToUndefined, z.string().optional()),
   DATABASE_PATH: z.string().default('./data/waystone.sqlite'),
+  /** Hora local (0 a 23) do reinício diário das sessões e da limpeza do histórico. */
+  DAILY_RESTART_HOUR: z.coerce.number().int().min(0).max(23).default(6),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose']).default('log'),
 });
 

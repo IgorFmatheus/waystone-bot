@@ -111,6 +111,16 @@ export class PlaywrightFoundryClient implements FoundryClient {
     this.events.complete();
   }
 
+  /**
+   * Fecha a sessão e entra de novo, para liberar a memória que o Foundry acumula. Roda uma vez
+   * por dia, fora do horário de jogo; com o mundo fechado, não faz nada.
+   */
+  async restart(): Promise<void> {
+    if (this.stopped || !this.page) return;
+    this.logger.log('Reiniciando a sessão, como todo dia');
+    await this.drop('reinício diário', true);
+  }
+
   /** Resolve quando o mundo fica online; útil no diagnóstico e nos testes. */
   waitUntilOnline(timeoutMs: number): Promise<WorldStatus> {
     if (this.status.online) return Promise.resolve({ ...this.status });
@@ -304,10 +314,10 @@ export class PlaywrightFoundryClient implements FoundryClient {
     if (!healthy) await this.drop('o health check falhou');
   }
 
-  private async drop(reason: string): Promise<void> {
+  private async drop(reason: string, planned = false): Promise<void> {
     if (!this.page) return;
     this.page = undefined;
-    this.logger.warn(`Sessão perdida: ${reason}. Tentando de novo.`);
+    if (!planned) this.logger.warn(`Sessão perdida: ${reason}. Tentando de novo.`);
     this.lastProblem = reason;
     this.status = { ...this.status, online: false };
     this.events.next({ type: 'status', status: { ...this.status } });

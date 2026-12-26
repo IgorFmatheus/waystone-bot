@@ -60,6 +60,11 @@ export class FoundryConnections
     await this.browser?.close();
   }
 
+  /** Reinicia as sessões reais uma de cada vez, para não abrir todos os mundos juntos. */
+  async restartSessions(): Promise<void> {
+    for (const session of this.sessions) await session.restart();
+  }
+
   instanceIds(): string[] {
     return [...this.connections.keys()];
   }

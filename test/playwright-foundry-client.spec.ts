@@ -144,6 +144,23 @@ describe('PlaywrightFoundryClient', { timeout: 60_000 }, () => {
     await expect(foundry.getActor('helena')).resolves.toMatchObject({ name: 'Helena' });
   });
 
+  it('reinicia a sessão e volta a ficar online', async () => {
+    const foundry = connect();
+    await foundry.waitUntilOnline(15_000);
+    const offline = firstValueFrom(
+      foundry.events$.pipe(
+        filter((e) => e.type === 'status' && !e.status.online),
+        take(1),
+      ),
+    );
+
+    await foundry.restart();
+    await offline;
+
+    await expect(foundry.waitUntilOnline(15_000)).resolves.toMatchObject({ online: true });
+    await expect(foundry.getActor('helena')).resolves.toMatchObject({ name: 'Helena' });
+  });
+
   it('espera o mundo abrir quando a instância está no setup', async () => {
     stub.setActive(false);
     const foundry = connect();

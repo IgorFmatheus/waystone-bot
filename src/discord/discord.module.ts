@@ -14,6 +14,7 @@ import { CharacterCommands } from './characters/character.commands.js';
 import { PanelUpdater } from './characters/panel.updater.js';
 import { ResourceAutocomplete } from './resources/resource.autocomplete.js';
 import { ResourceCommands } from './resources/resource.commands.js';
+import { WorldWatchService } from './worlds/world-watch.service.js';
 import { RollAutocomplete } from './rolls/roll.autocomplete.js';
 import { RollPublisher } from './rolls/roll-publisher.service.js';
 import { RollCommands } from './rolls/roll.commands.js';
@@ -68,6 +69,7 @@ import { WorldCommands } from './worlds/world.commands.js';
     ResourceAutocomplete,
     ChatMirrorService,
     RollAutocomplete,
+    WorldWatchService,
     HistoryCommands,
   ],
 })
