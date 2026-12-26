@@ -15,6 +15,9 @@ import {
 } from '../foundry-client.js';
 import { sampleWorld, type FakeWorld } from './sample-world.js';
 
+/** Usuário do Foundry com que o bot simulado entra; as mudanças dele vêm do próprio bot. */
+export const FAKE_BOT_USER_ID = 'waystone-bot';
+
 /** Cliente simulado: guarda o mundo em memória e rola os dados localmente. */
 export class FakeFoundryClient implements FoundryClient {
   private readonly events = new Subject<FoundryEvent>();
@@ -25,6 +28,11 @@ export class FakeFoundryClient implements FoundryClient {
     private readonly world: FakeWorld = sampleWorld(),
     private readonly rng?: Rng,
   ) {}
+
+  /** Simula algo que aconteceu no Foundry, como uma mensagem do mestre ou um combate. */
+  emit(event: FoundryEvent): void {
+    this.events.next(event);
+  }
 
   /** Fecha ou abre o mundo simulado, como o mestre faria no Foundry. */
   setOnline(online: boolean): void {
@@ -37,6 +45,7 @@ export class FakeFoundryClient implements FoundryClient {
   async getStatus(): Promise<WorldStatus> {
     return {
       online: this.online,
+      userId: FAKE_BOT_USER_ID,
       worldId: this.world.worldId,
       worldTitle: this.world.worldTitle,
       systemId: this.world.systemId,
@@ -63,9 +72,17 @@ export class FakeFoundryClient implements FoundryClient {
     const chatMessageId = randomUUID();
     this.events.next({
       type: 'chatMessage',
-      messageId: chatMessageId,
-      actorId: req.actorId,
-      mode: req.mode,
+      message: {
+        id: chatMessageId,
+        authorId: FAKE_BOT_USER_ID,
+        speakerActorId: req.actorId,
+        mode: req.mode,
+        whisper: req.mode === 'publicroll' ? [] : ['gamemaster'],
+        ...(req.flavor ? { flavor: req.flavor } : {}),
+        content: '',
+        rolls: [{ formula: result.formula, total: result.total, dice: result.dice }],
+        fromBot: true,
+      },
     });
     return { ...result, chatMessageId };
   }
@@ -82,7 +99,7 @@ export class FakeFoundryClient implements FoundryClient {
         throw new Error(`Alteração não suportada no Foundry simulado: ${path}`);
       }
     }
-    this.events.next({ type: 'actorUpdated', actorId });
+    this.events.next({ type: 'actorUpdated', actorId, userId: FAKE_BOT_USER_ID });
   }
 
   private findActor(actorId: string): ActorData {

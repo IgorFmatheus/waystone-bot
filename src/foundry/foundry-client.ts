@@ -9,6 +9,8 @@ export interface WorldStatus {
   worldTitle?: string;
   /** Igual ao `game.system.id` do Foundry; escolhe o adaptador de sistema. */
   systemId?: string;
+  /** Usuário do Foundry com que o bot entrou; as mudanças dele vêm do próprio bot. */
+  userId?: string;
 }
 
 /** Usuário do Foundry; cada jogador tem o seu, criado pelo mestre. */
@@ -61,16 +63,54 @@ export interface RollResult {
 /** Alterações no formato de `Actor#update`, com caminhos como `system.attributes.hp.value`. */
 export type ActorChanges = Record<string, unknown>;
 
+/** Rolagem dentro de uma mensagem do chat. */
+export interface ChatRollData {
+  formula: string;
+  total: number;
+  dice: DiceRoll[];
+}
+
+/** Mensagem do chat do Foundry, já com o modo de rolagem deduzido dos destinatários. */
+export interface ChatMessageData {
+  id: string;
+  /** Usuário do Foundry que criou a mensagem. */
+  authorId?: string;
+  /** Ator que fala ou rola, quando há um. */
+  speakerActorId?: string;
+  /** Nome exibido como autor, como o de um NPC. */
+  speakerAlias?: string;
+  mode: RollMode;
+  /** Usuários que recebem o sussurro; vazio quando todos veem. */
+  whisper: string[];
+  flavor?: string;
+  /** Conteúdo em HTML, como o Foundry guarda. */
+  content: string;
+  rolls: ChatRollData[];
+  /** Criada pelo próprio bot; não volta ao Discord. */
+  fromBot: boolean;
+}
+
+export type ChangeAction = 'added' | 'removed';
+
 export type FoundryEvent =
   | { type: 'status'; status: WorldStatus }
-  | { type: 'actorUpdated'; actorId: string }
+  /** `userId` é quem fez a última das mudanças agrupadas. */
+  | { type: 'actorUpdated'; actorId: string; userId?: string }
+  | { type: 'chatMessage'; message: ChatMessageData }
+  | { type: 'chatMessageUpdated'; message: ChatMessageData }
+  | { type: 'chatMessageDeleted'; messageId: string }
+  | { type: 'actorEffect'; actorId: string; name: string; action: ChangeAction }
+  | { type: 'actorItem'; actorId: string; name: string; action: ChangeAction }
   | {
-      type: 'chatMessage';
-      messageId: string;
+      type: 'combat';
+      action: 'started' | 'turn' | 'ended';
+      combatId: string;
+      /** Nome da cena do combate, quando houver. */
+      label: string;
+      round: number;
+      /** Ator da vez. */
       actorId?: string;
-      mode: RollMode;
-      /** Criada pelo próprio bot; não volta ao Discord. */
-      fromBot?: boolean;
+      actorIds: string[];
     };
 
 /** O mundo da instância está fechado, trocado ou sem conexão com o bot. */

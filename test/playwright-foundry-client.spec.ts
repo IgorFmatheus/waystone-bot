@@ -87,10 +87,16 @@ describe('PlaywrightFoundryClient', { timeout: 60_000 }, () => {
     ).resolves.toMatchObject({ formula: '2d6 + 1', total: 9, chatMessageId: 'msg-1' });
     await expect(chat).resolves.toEqual({
       type: 'chatMessage',
-      messageId: 'msg-1',
-      actorId: 'helena',
-      mode: 'gmroll',
-      fromBot: true,
+      message: {
+        id: 'msg-1',
+        authorId: 'bot',
+        speakerActorId: 'helena',
+        mode: 'gmroll',
+        whisper: ['gm'],
+        content: '',
+        rolls: [],
+        fromBot: true,
+      },
     });
   });
 

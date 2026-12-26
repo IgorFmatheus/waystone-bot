@@ -83,7 +83,7 @@ export class PlaywrightFoundryClient implements FoundryClient {
   private lastProblem = '';
   private retryTimer: NodeJS.Timeout | undefined;
   private healthTimer: NodeJS.Timeout | undefined;
-  private readonly pending = new Map<string, NodeJS.Timeout>();
+  private readonly pending = new Map<string, { timer: NodeJS.Timeout; userId?: string }>();
 
   constructor(private readonly options: PlaywrightClientOptions) {
     this.logger = new Logger(`Foundry:${options.instanceId}`);
@@ -105,7 +105,7 @@ export class PlaywrightFoundryClient implements FoundryClient {
   async stop(): Promise<void> {
     this.stopped = true;
     clearTimeout(this.retryTimer);
-    for (const timer of this.pending.values()) clearTimeout(timer);
+    for (const { timer } of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
     await this.close();
     this.events.complete();
@@ -273,20 +273,25 @@ export class PlaywrightFoundryClient implements FoundryClient {
     switch (event.type) {
       case 'actorUpdated': {
         // macros e módulos costumam mudar a mesma ficha várias vezes seguidas
-        clearTimeout(this.pending.get(event.actorId));
+        const previous = this.pending.get(event.actorId);
+        clearTimeout(previous?.timer);
+        const userId = event.userId ?? previous?.userId;
         const timer = setTimeout(() => {
           this.pending.delete(event.actorId);
-          this.events.next(event);
+          this.events.next({
+            type: 'actorUpdated',
+            actorId: event.actorId,
+            ...(userId ? { userId } : {}),
+          });
         }, this.debounceMs);
-        this.pending.set(event.actorId, timer);
+        this.pending.set(event.actorId, { timer, ...(userId ? { userId } : {}) });
         break;
       }
-      case 'chatMessage':
-        this.events.next(event);
-        break;
       case 'disconnected':
         void this.drop('o Foundry desconectou');
         break;
+      default:
+        this.events.next(event);
     }
   }
 
