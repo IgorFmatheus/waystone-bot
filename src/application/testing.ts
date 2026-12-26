@@ -21,7 +21,9 @@ export function tableWithAna(rng?: (faces: number) => number) {
   const links = new LinksRepository(database);
   const threads = new CharacterThreadsRepository(database);
   const audit = new AuditRepository(database);
-  const table = new TablesRepository(database).insert(tableRow({ systemId: 'waystone-fake' }));
+  const table = new TablesRepository(database).insert(
+    tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }),
+  );
   links.insert({
     tableId: table.id,
     discordUserId: 'ana',

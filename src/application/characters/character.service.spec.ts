@@ -34,7 +34,9 @@ describe('CharacterService', () => {
     const database = inMemoryDatabase();
     links = new LinksRepository(database);
     threads = new CharacterThreadsRepository(database);
-    table = new TablesRepository(database).insert(tableRow({ systemId: 'waystone-fake' }));
+    table = new TablesRepository(database).insert(
+      tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }),
+    );
     service = new CharacterService(connections, new SystemRegistry(), threads, links);
   });
 
@@ -99,6 +101,12 @@ describe('CharacterService', () => {
       lastRoll: { formula: '1d20 + 3', total: 17 },
     });
     expect(panel.capabilities).toContain('formulaRoll');
+  });
+
+  it('mostra offline quando a instância está com outro mundo aberto', async () => {
+    const other = { ...table, worldId: 'outro-mundo' };
+
+    await expect(service.panel(other, 'helena')).resolves.toMatchObject({ online: false });
   });
 
   it('reaproveita o registro do tópico quando ele é recriado', () => {

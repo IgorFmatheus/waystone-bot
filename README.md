@@ -19,6 +19,30 @@ pnpm start:dev
 
 Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundry rodando. O banco SQLite é criado em `DATABASE_PATH`, e as migrações rodam na inicialização.
 
+Os testes abrem um Chromium de verdade contra um Foundry simulado. Na primeira vez, instale o navegador com `pnpm exec playwright install chromium`.
+
+### Foundry de verdade
+
+Com `FOUNDRY_CLIENT=playwright`, o bot entra em cada instância do `instances.yaml` por um Chromium sem janela.
+
+1. No mundo, crie um usuário só para o bot, com o nome de `usuario` e o papel **Assistente do Mestre**. Ninguém mais deve entrar com ele, porque o Foundry aceita uma sessão por usuário.
+2. Ponha a senha dele no `.env`, na variável indicada em `senhaEnv`.
+3. Antes de ligar o bot, rode o diagnóstico. Ele entra no mundo, lê a ficha do primeiro jogador com personagem, faz uma rolagem própria (só o usuário do bot a vê) e mede a memória:
+
+   ```sh
+   pnpm build
+   pnpm foundry:diagnose vampire            # ou: pnpm foundry:diagnose vampire <id do ator> --sem-rolagem
+   ```
+
+   A memória dos processos do Chromium só é medida no Linux. Para o número que vale na VPS, rode dentro da imagem:
+
+   ```sh
+   docker build -t waystone .
+   docker run --rm --env-file .env -v ./instances.yaml:/app/instances.yaml:ro waystone node dist/foundry/playwright/diagnose.js vampire
+   ```
+
+O bot sobe mesmo com um mundo fechado: a sessão tenta de novo sozinha e reescreve os painéis quando o mundo volta.
+
 ### Bot no Discord
 
 1. No [Developer Portal](https://discord.com/developers/applications), crie a aplicação e copie o token do bot para `DISCORD_TOKEN`.
@@ -33,15 +57,16 @@ Com `FOUNDRY_CLIENT=fake`, o bot usa dados simulados e não precisa de um Foundr
 
 As permissões do link são as que o bot usa para criar a mesa: ver e gerenciar canais, cargos, mensagens e tópicos, e criar tópicos privados.
 
-| Comando          | O que faz                                     |
-| ---------------- | --------------------------------------------- |
-| `pnpm start:dev` | Sobe o bot com recarga automática             |
-| `pnpm test`      | Roda os testes (Vitest)                       |
-| `pnpm lint`      | ESLint com regras de tipos                    |
-| `pnpm typecheck` | Checagem do TypeScript                        |
-| `pnpm format`    | Formata com Prettier                          |
-| `pnpm check`     | Tudo o que o CI valida, exceto build e Docker |
-| `pnpm build`     | Compila para `dist/`                          |
+| Comando                             | O que faz                                          |
+| ----------------------------------- | -------------------------------------------------- |
+| `pnpm start:dev`                    | Sobe o bot com recarga automática                  |
+| `pnpm test`                         | Roda os testes (Vitest)                            |
+| `pnpm lint`                         | ESLint com regras de tipos                         |
+| `pnpm typecheck`                    | Checagem do TypeScript                             |
+| `pnpm format`                       | Formata com Prettier                               |
+| `pnpm check`                        | Tudo o que o CI valida, exceto build e Docker      |
+| `pnpm build`                        | Compila para `dist/`                               |
+| `pnpm foundry:diagnose <instância>` | Testa a conexão real com um mundo e mede a memória |
 
 ### Estrutura
 
@@ -52,12 +77,13 @@ src/
   config/         variáveis de ambiente e instances.yaml
   dice/           validação e cálculo das fórmulas de dados
   discord/        comandos, embeds, componentes; worlds/ tem o /world add
-  foundry/        interface FoundryClient, conexões por instância e fake/
+  foundry/        interface FoundryClient, conexões, fake/ e playwright/ (sessão real)
   persistence/    SQLite com Drizzle; migrações em drizzle/
   systems/core/   contrato SystemAdapter, GenericAdapter e registro
+test/             Foundry simulado em HTTP para testar a sessão real
 ```
 
-O `foundry/playwright/` e os adaptadores de cada sistema entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
+Os perfis e adaptadores de cada sistema entram nas próximas etapas da [arquitetura](docs/arquitetura.md#etapas).
 
 ## Fluxo de trabalho
 

@@ -64,7 +64,23 @@ export type ActorChanges = Record<string, unknown>;
 export type FoundryEvent =
   | { type: 'status'; status: WorldStatus }
   | { type: 'actorUpdated'; actorId: string }
-  | { type: 'chatMessage'; messageId: string; actorId?: string; mode: RollMode };
+  | {
+      type: 'chatMessage';
+      messageId: string;
+      actorId?: string;
+      mode: RollMode;
+      /** Criada pelo próprio bot; não volta ao Discord. */
+      fromBot?: boolean;
+    };
+
+/** O mundo da instância está fechado, trocado ou sem conexão com o bot. */
+export class WorldOfflineError extends UserError {
+  override name = 'WorldOfflineError';
+
+  constructor() {
+    super('O mundo desta mesa está fechado no Foundry agora. Tente de novo quando o mestre abrir.');
+  }
+}
 
 export class ActorNotFoundError extends UserError {
   override name = 'ActorNotFoundError';

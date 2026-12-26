@@ -1,12 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Client } from 'discord.js';
 import { Once } from 'necord';
-import { filter } from 'rxjs';
 import { CharacterService } from '../../application/characters/character.service.js';
 import { FoundryConnections } from '../../foundry/foundry-connections.js';
+import type { CharacterThreadRow, TableRow } from '../../persistence/schema.js';
 import { CharacterThreadsService } from './character-threads.service.js';
 
-/** Atualiza os painéis quando uma ficha muda no Foundry, venha a mudança de onde vier. */
+/**
+ * Atualiza os painéis quando uma ficha muda no Foundry, venha a mudança de onde vier, e
+ * reescreve todos os de uma instância quando a sessão com ela volta.
+ */
 @Injectable()
 export class PanelUpdater {
   private readonly logger = new Logger(PanelUpdater.name);
@@ -21,17 +24,19 @@ export class PanelUpdater {
   @Once('clientReady')
   start() {
     for (const instanceId of this.foundry.instanceIds()) {
-      this.foundry
-        .client(instanceId)
-        .events$.pipe(filter((e) => e.type === 'actorUpdated'))
-        .subscribe((event) => {
-          void this.refresh(instanceId, event.actorId);
-        });
+      this.foundry.client(instanceId).events$.subscribe((event) => {
+        if (event.type === 'actorUpdated') {
+          void this.refresh(this.characters.threadsOfActor(instanceId, event.actorId));
+        } else if (event.type === 'status' && event.status.online) {
+          // mudanças feitas enquanto o bot estava desconectado não geraram aviso
+          void this.refresh(this.characters.threadsOfInstance(instanceId));
+        }
+      });
     }
   }
 
-  private async refresh(instanceId: string, actorId: string) {
-    for (const { thread, table } of this.characters.threadsOfActor(instanceId, actorId)) {
+  private async refresh(items: { thread: CharacterThreadRow; table: TableRow }[]) {
+    for (const { thread, table } of items) {
       const guild = this.client.guilds.cache.get(table.guildId);
       if (!guild) continue;
       try {

@@ -100,7 +100,9 @@ describe('CharacterThreadsService', () => {
     const database = inMemoryDatabase();
     links = new LinksRepository(database);
     rows = new CharacterThreadsRepository(database);
-    table = new TablesRepository(database).insert(tableRow({ systemId: 'waystone-fake' }));
+    table = new TablesRepository(database).insert(
+      tableRow({ systemId: 'waystone-fake', worldId: 'mundo-de-teste' }),
+    );
     const characters = new CharacterService(connections, new SystemRegistry(), rows, links);
     service = new CharacterThreadsService(characters);
   });

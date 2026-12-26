@@ -97,7 +97,8 @@ export class CharacterService {
     return {
       table,
       sheet,
-      online: status.online,
+      // a instância pode estar com outro mundo aberto
+      online: status.online && status.worldId === table.worldId,
       capabilities: adapter.capabilities(),
       ...(thread?.lastFormula && thread.lastTotal !== null
         ? { lastRoll: { formula: thread.lastFormula, total: thread.lastTotal } }
@@ -133,6 +134,10 @@ export class CharacterService {
   }
 
   /** Tópicos do personagem em todas as mesas ativas, para atualizar os painéis. */
+  threadsOfInstance(instanceId: string) {
+    return this.threads.listByInstance(instanceId);
+  }
+
   threadsOfActor(instanceId: string, actorId: string) {
     return this.threads.listByInstanceActor(instanceId, actorId);
   }

@@ -30,7 +30,7 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2(@nestjs/common@12.7.6(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.6(@nestjs/common@12.7.6(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))(discord-api-types@0.38.65)(discord.js@14.29.0)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       playwright:
-        specifier: ^1.66.1
+        specifier: 1.66.1
         version: 1.66.1
       reflect-metadata:
         specifier: ^0.2.2

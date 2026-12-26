@@ -22,6 +22,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "db:generate": "drizzle-kit generate",
+    "foundry:diagnose": "node dist/foundry/playwright/diagnose.js",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "prepare": "husky"
   },
@@ -33,7 +34,7 @@
     "discord.js": "^14.29.0",
     "drizzle-orm": "^0.45.4",
     "necord": "^7.1.2",
-    "playwright": "^1.66.1",
+    "playwright": "1.66.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "yaml": "^2.9.1",

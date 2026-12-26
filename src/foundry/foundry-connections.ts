@@ -1,9 +1,17 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnApplicationShutdown,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
 import { loadInstances, type FoundryInstanceConfig } from '../config/instances.js';
 import { FakeFoundryClient } from './fake/fake-foundry-client.js';
 import type { FoundryClient } from './foundry-client.js';
+import { BrowserHost } from './playwright/browser-host.js';
+import { PlaywrightFoundryClient } from './playwright/playwright-foundry-client.js';
 
 interface Connection {
   config: FoundryInstanceConfig;
@@ -12,9 +20,13 @@ interface Connection {
 
 /** Um cliente do Foundry por instância do `instances.yaml`, cada um isolado dos outros. */
 @Injectable()
-export class FoundryConnections implements OnModuleInit {
+export class FoundryConnections
+  implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown
+{
   private readonly logger = new Logger(FoundryConnections.name);
   private readonly connections = new Map<string, Connection>();
+  private readonly sessions: PlaywrightFoundryClient[] = [];
+  private browser: BrowserHost | undefined;
 
   constructor(private readonly config: ConfigService<Env, true>) {}
 
@@ -30,9 +42,22 @@ export class FoundryConnections implements OnModuleInit {
       throw error;
     });
     for (const instance of instances) {
-      this.connections.set(instance.id, { config: instance, client: createClient(mode) });
+      this.connections.set(instance.id, {
+        config: instance,
+        client: this.createClient(mode, instance),
+      });
     }
     this.logger.log(`${instances.length} instância(s) do Foundry no modo ${mode}`);
+  }
+
+  /** As sessões reais conectam em segundo plano: o bot sobe mesmo com um mundo fechado. */
+  onApplicationBootstrap() {
+    for (const session of this.sessions) session.start();
+  }
+
+  async onApplicationShutdown() {
+    await Promise.all(this.sessions.map((s) => s.stop()));
+    await this.browser?.close();
   }
 
   instanceIds(): string[] {
@@ -51,21 +76,33 @@ export class FoundryConnections implements OnModuleInit {
     return this.connection(instanceId).client;
   }
 
+  private createClient(
+    mode: Env['FOUNDRY_CLIENT'],
+    instance: FoundryInstanceConfig,
+  ): FoundryClient {
+    if (mode === 'fake') return new FakeFoundryClient();
+    const password = process.env[instance.senhaEnv];
+    if (!password) {
+      throw new Error(
+        `Defina a senha da instância ${instance.id} na variável de ambiente ${instance.senhaEnv}.`,
+      );
+    }
+    const browser = (this.browser ??= new BrowserHost());
+    const session = new PlaywrightFoundryClient({
+      instanceId: instance.id,
+      url: instance.url,
+      user: instance.usuario,
+      password,
+      browser: () => browser.get(),
+    });
+    this.sessions.push(session);
+    return session;
+  }
+
   private connection(instanceId: string): Connection {
     const connection = this.connections.get(instanceId);
     if (!connection) throw new Error(`Instância do Foundry desconhecida: ${instanceId}`);
     return connection;
-  }
-}
-
-function createClient(mode: Env['FOUNDRY_CLIENT']): FoundryClient {
-  switch (mode) {
-    case 'fake':
-      return new FakeFoundryClient();
-    case 'playwright':
-      throw new Error(
-        'O cliente Playwright entra na etapa 3; por enquanto use FOUNDRY_CLIENT=fake.',
-      );
   }
 }
 
