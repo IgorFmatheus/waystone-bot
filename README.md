@@ -111,20 +111,20 @@ Um perfil em JSON diz onde ficam os recursos e os campos da ficha de um sistema 
 
 `@caminho` lê o valor em `actor.system`. As rolagens aparecem no autocomplete do `/roll`, nas favoritas da tela de rolagem e no menu de cada aba da ficha. Um perfil inválido impede o bot de iniciar, com o motivo no log.
 
-### Ver no Foundry
+### Ver como no Foundry
 
-O botão **Ver no Foundry** do painel, em qualquer sistema, manda um print da ficha do personagem como o Foundry a desenha, só para quem tocou. A sessão do bot abre a ficha, tira o print e a fecha; enquanto isso, a página carrega as imagens, que no resto do tempo ficam bloqueadas para poupar memória. Precisa do mundo aberto, e os prints de um mundo saem um por vez. No modo fake, o print é uma imagem de exemplo.
+O botão **Ver como no Foundry** do painel, em qualquer sistema, manda um print da ficha do personagem como o Foundry a desenha, só para quem tocou. A sessão do bot abre a ficha, tira o print e a fecha; enquanto isso, a página carrega as imagens, que no resto do tempo ficam bloqueadas para poupar memória. Precisa do mundo aberto, e os prints de um mundo saem um por vez. No modo fake, o print é uma imagem de exemplo.
 
 ### Vampiro: A Máscara (V5)
 
 Mundos com o sistema [World of Darkness 5e](https://foundryvtt.com/packages/wod5e) (`wod5e`) usam a especialização de Vampiro, testada com a versão 5.3 do sistema. As rolagens passam pela API do sistema, que publica o cartão no chat e aplica a Fome.
 
-- **Painel:** segue a ficha [Everest — V5 Sheets](https://github.com/IgorFmatheus/everest-v5-sheets), no vinho dela. Abaixo do nome, o clã e o XP disponível (o campo antigo somado aos lançamentos de experiência, como a Everest calcula). Vitalidade, Força de Vontade, Fome e Humanidade, nessa ordem, em caixinhas (■ marcada, ◪ dano superficial ou Mancha, □ vazia). Depois, como a aba Em sessão: as rolagens salvas, com as características e o total de dados; os poderes de disciplina; e atributos, habilidades e Disciplinas em três colunas, em ordem alfabética, com o valor de cada um. Em **Recursos**, − é um dano superficial e + cura um ponto, primeiro o superficial.
+- **Painel:** como o desenho da Opção 1. Abaixo do nome, tipo, clã e geração, e ao lado do estado do mundo, a Potência do Sangue. Fome e Humanidade, Vitalidade e Força de Vontade em duas colunas, com caixinhas: 🟥 Fome ou dano agravado, ⬜ ponto ativo, 🟧 dano superficial ou Mancha, 🔲 vazia. Depois, atributos e habilidades em colunas Físicos, Sociais e Mentais, com pontos, e as Disciplinas com os poderes. No rodapé, a última rolagem em sucessos. Em **Recursos**, − é um dano superficial e + cura um ponto, primeiro o superficial.
 - **Rolar:** abre a tela Parada: atributo, depois habilidade, Disciplina ou outro atributo, dificuldade, dados extras e modo. Os dados de Fome entram no lugar dos comuns, e o resultado vem em sucessos, com crítico, crítico confuso e falha bestial. A última parada fica nas favoritas do `/roll` e no **Repetir**.
-- **Rolagens salvas:** as que a ficha guarda (itens `customRoll`, como os que a Everest cria em Salvar rolagem) aparecem primeiro no autocomplete do `/roll`, em **Ações** e na mesma ordem da ficha. O bot rola as características delas mais o modificador, com os dados de Fome no lugar dos comuns.
+- **Rolagens salvas:** as que a ficha guarda (itens `customRoll`, como os que a ficha [Everest — V5 Sheets](https://github.com/IgorFmatheus/everest-v5-sheets) cria em Salvar rolagem) aparecem primeiro no autocomplete do `/roll`, em **Ações** e na mesma ordem da ficha. O bot rola as características delas mais o modificador, com os dados de Fome no lugar dos comuns.
 - **Ações** (botão no painel ou `/action`): as rolagens salvas, Teste de sangue, Curar com sangue (pela Potência do Sangue), Teste de Remorso, usar um poder (Testes de sangue do custo, rerrolados quando a Potência permite, e a parada do poder), dano agravado e receber uma Mancha.
 - **Ficha:** atributos, habilidades e Disciplinas em pontos, com os poderes; os poderes podem ser rolados pelo menu da aba.
-- **Ver no Foundry:** um print da ficha como o Foundry a desenha, só para quem tocou, com botões para as abas Em sessão e Evolução (da Everest), Atributos, Disciplinas, Sangue, Vantagens e Equipamento; só aparecem as que a ficha do personagem tem. Anotações, biografia, experiência e configurações ficam de fora. A imagem não é clicável, e cada print leva alguns segundos.
+- **Ver como no Foundry:** um print da ficha como o Foundry a desenha, só para quem tocou, com botões para as abas Em sessão e Evolução (da Everest), Atributos, Disciplinas, Sangue, Vantagens e Equipamento; só aparecem as que a ficha do personagem tem. Anotações, biografia, experiência e configurações ficam de fora. A imagem não é clicável, e cada print leva alguns segundos.
 
 Ainda não entram: modificadores situacionais do sistema, Surto de Sangue e rerrolagem com Força de Vontade; use os dados extras da tela ou o Foundry. Carniçais usam as mesmas regras, sem Fome.
 

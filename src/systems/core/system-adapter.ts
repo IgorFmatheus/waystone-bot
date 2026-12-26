@@ -29,7 +29,15 @@ export interface SheetResource {
    * Caixinhas no lugar da barra, como nas fichas de World of Darkness: `lead` marcadas no
    * começo, `half` meio marcadas e `tail` marcadas no fim; as outras ficam vazias.
    */
-  track?: { lead?: number; half?: number; tail?: number };
+  track?: {
+    lead?: number;
+    half?: number;
+    tail?: number;
+    /** `blood` pinta as marcadas do começo de vermelho, como a Fome; sem ele, ficam claras. */
+    tone?: 'blood';
+  };
+  /** `false` mostra só o valor, como "Humanidade 7", sem o máximo. */
+  showMax?: boolean;
 }
 
 /** Bloco do resumo da ficha no painel, como uma coluna de atributos. */
@@ -38,6 +46,7 @@ export interface SheetBlock {
   text: string;
   /** Blocos lado a lado, em até três colunas no Discord. */
   inline?: boolean;
+  /* Um bloco sem texto vira um título de seção, como "ATRIBUTOS". */
 }
 
 /** Aba da ficha do Foundry que pode virar imagem. */
@@ -55,10 +64,12 @@ export interface SheetView {
   actorId: string;
   name: string;
   img?: string;
-  /** Linha sob o nome, como "Toreador · 35 XP disponível". */
+  /** Linha sob o nome, como "Vampiro · Toreador · 12ª geração". */
   subtitle?: string;
-  /** Cor de destaque do painel, como a do tema da ficha no Foundry. */
+  /** Cor de destaque do painel. */
   color?: number;
+  /** Dados curtos ao lado do estado do mundo, como "Potência do Sangue 1". */
+  facts?: string[];
   resources: SheetResource[];
   /** Resumo no painel, no formato da ficha do sistema; sem ele, o painel mostra só os recursos. */
   overview?: SheetBlock[];

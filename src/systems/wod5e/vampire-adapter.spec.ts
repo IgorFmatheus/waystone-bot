@@ -20,16 +20,26 @@ const system = async (foundry: FakeFoundryClient, id = 'lucia') =>
   (await foundry.getActor(id)).system;
 
 describe('VampireAdapter', () => {
-  it('mostra Vitalidade, Força de Vontade, Fome e Humanidade, na ordem da ficha Everest', async () => {
+  it('mostra Fome, Humanidade, Vitalidade e Força de Vontade, como na Opção 1', async () => {
     const sheet = await setup().adapter.getSheet('lucia');
 
     expect(sheet.resources).toEqual([
+      { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2, tone: 'blood' } },
+      {
+        key: 'humanity',
+        label: 'Humanidade',
+        value: 7,
+        max: 10,
+        showMax: false,
+        detail: '1 Mancha',
+        track: { lead: 7, half: 1 },
+      },
       {
         key: 'health',
         label: 'Vitalidade',
         value: 4,
         max: 5,
-        detail: '1 superficial, 0 agravado',
+        detail: '1 superficial',
         track: { half: 1, tail: 0 },
       },
       {
@@ -37,17 +47,7 @@ describe('VampireAdapter', () => {
         label: 'Força de Vontade',
         value: 6,
         max: 6,
-        detail: '0 superficial, 0 agravado',
         track: { half: 0, tail: 0 },
-      },
-      { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2 } },
-      {
-        key: 'humanity',
-        label: 'Humanidade',
-        value: 7,
-        max: 10,
-        detail: '1 Mancha',
-        track: { lead: 7, half: 1 },
       },
     ]);
     expect(sheet.sections.map((s) => s.label)).toEqual([
@@ -64,50 +64,26 @@ describe('VampireAdapter', () => {
     });
   });
 
-  it('resume a ficha como a aba Em sessão da Everest', async () => {
+  it('resume a ficha como a Opção 1: clã, geração e colunas com pontos', async () => {
     const sheet = await setup().adapter.getSheet('lucia');
 
-    // 5 do campo antigo + 40 − 9 dos lançamentos de experiência
-    expect(sheet.subtitle).toBe('Toreador · 36 XP disponível');
-    expect(sheet.color).toBe(0xa53851);
+    expect(sheet.subtitle).toBe('Vampiro · Toreador · 12ª geração');
+    expect(sheet.facts).toEqual(['Potência do Sangue 1']);
+    expect(sheet.color).toBe(0x8b1e2d);
     expect(sheet.overview?.map((b) => [b.label, b.text.split('\n'), b.inline ?? false])).toEqual([
+      ['ATRIBUTOS', [''], false],
+      ['Físicos', ['Força ●●○○○', 'Destreza ●●●○○', 'Vigor ●●○○○'], true],
+      ['Sociais', ['Carisma ●●●●○', 'Manipulação ●●●○○', 'Autocontrole ●●●○○'], true],
+      ['Mentais', ['Inteligência ●●○○○', 'Raciocínio ●●●○○', 'Determinação ●●○○○'], true],
+      ['HABILIDADES', [''], false],
+      ['Físicas', ['Atletismo ●○○○○', 'Briga ●○○○○'], true],
+      ['Sociais', ['Etiqueta ●●○○○', 'Intuição ●●○○○', 'Persuasão ●●●○○'], true],
+      ['Mentais', ['Nenhuma com pontos'], true],
       [
-        'Rolagens salvas',
-        [
-          '**Seduzir na galeria** · Carisma + Persuasão + 1 · 8 dados',
-          '**Ouvir a conversa** · Raciocínio + Intuição + Auspícios · 7 dados',
-        ],
+        'DISCIPLINAS',
+        ['Presença ●●●○○ · Fascínio, Olhar Aterrorizante', 'Auspícios ●●○○○', 'Rapidez ●○○○○'],
         false,
       ],
-      [
-        'Poderes de disciplina',
-        [
-          '**Fascínio** · Presença · nível 1',
-          '**Olhar Aterrorizante** · Presença · nível 2 · custo 1',
-        ],
-        false,
-      ],
-      [
-        'Atributos',
-        [
-          'Autocontrole **3**',
-          'Carisma **4**',
-          'Destreza **3**',
-          'Determinação **2**',
-          'Força **2**',
-          'Inteligência **2**',
-          'Manipulação **3**',
-          'Raciocínio **3**',
-          'Vigor **2**',
-        ],
-        true,
-      ],
-      [
-        'Habilidades',
-        ['Atletismo **1**', 'Briga **1**', 'Etiqueta **2**', 'Intuição **2**', 'Persuasão **3**'],
-        true,
-      ],
-      ['Disciplinas', ['Auspícios **2**', 'Presença **3**', 'Rapidez **1**'], true],
     ]);
     expect(
       setup()
@@ -139,9 +115,9 @@ describe('VampireAdapter', () => {
     const { adapter } = setup();
 
     expect((await adapter.getSheet('marcos')).resources.map((r) => r.key)).toEqual([
+      'humanity',
       'health',
       'willpower',
-      'humanity',
     ]);
     expect((await adapter.listRolls('marcos')).map((r) => r.id)).toEqual(['remorse']);
     await expect(adapter.roll('marcos', { rollId: 'rouse', mode: 'publicroll' })).rejects.toThrow(

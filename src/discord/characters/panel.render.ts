@@ -6,6 +6,7 @@ import {
   StringSelectMenuBuilder,
   time,
   TimestampStyles,
+  type APIEmbedField,
   type BaseMessageOptions,
 } from 'discord.js';
 import type { CharacterSheet, PanelData } from '../../application/characters/character.service.js';
@@ -36,9 +37,12 @@ export function bar(value: number, max: number): string {
   return '▰'.repeat(filled) + '▱'.repeat(BAR_SIZE - filled);
 }
 
+/** Caixinhas em emoji, que o Discord pinta igual em todo aparelho. */
+const BOX = { blood: '🟥', plain: '⬜', half: '🟧', empty: '🔲' } as const;
+
 /**
- * Caixinhas das fichas de World of Darkness: ■ marcada, ◪ meio marcada (dano superficial,
- * Mancha) e □ vazia, como ■■□□□ para Fome 2 ou □□□◪■ para Vitalidade com dano.
+ * Caixinhas das fichas de World of Darkness, como na Opção 1: 🟥 Fome ou dano agravado,
+ * ⬜ ponto ativo, 🟧 dano superficial ou Mancha e 🔲 vazia. Fome 2 fica 🟥🟥🔲🔲🔲.
  */
 export function boxes(max: number, track: NonNullable<SheetResource['track']>): string {
   const size = Math.min(Math.max(max, 0), MAX_BOXES);
@@ -47,19 +51,55 @@ export function boxes(max: number, track: NonNullable<SheetResource['track']>): 
   const tail = fit(track.tail, size - lead);
   const half = fit(track.half, size - lead - tail);
   return (
-    '■'.repeat(lead) + '□'.repeat(size - lead - half - tail) + '◪'.repeat(half) + '■'.repeat(tail)
+    (track.tone === 'blood' ? BOX.blood : BOX.plain).repeat(lead) +
+    BOX.empty.repeat(size - lead - half - tail) +
+    BOX.half.repeat(half) +
+    BOX.blood.repeat(tail)
   );
+}
+
+function gauge(r: SheetResource): string {
+  if (r.max === undefined) return '';
+  return r.track ? boxes(r.max, r.track) : bar(r.value, r.max);
+}
+
+/** "Vitalidade 4/5" no painel, "4 / 5" nas outras telas, ou "Humanidade 7" sem o máximo. */
+function amount(r: SheetResource, separator = ' / '): string {
+  return r.max === undefined || r.showMax === false
+    ? String(r.value)
+    : `${String(r.value)}${separator}${String(r.max)}`;
 }
 
 export function resourceLines(resources: SheetResource[]): string[] {
   return resources.map((r) => {
-    const gauge = r.max === undefined ? '' : r.track ? boxes(r.max, r.track) : bar(r.value, r.max);
     const line =
       r.max === undefined
-        ? `**${r.label}** ${r.value}`
-        : `**${r.label}** ${r.value} / ${r.max}\n${gauge}`;
+        ? `**${r.label}** ${amount(r)}`
+        : `**${r.label}** ${amount(r)}\n${gauge(r)}`;
     return r.detail ? `${line} ${r.detail}` : line;
   });
+}
+
+/** Campo vazio do embed, para títulos de seção e para fechar linhas de duas colunas. */
+const BLANK = '\u200b';
+
+/**
+ * Recursos em duas colunas, como na Opção 1: cada par de campos lado a lado e um campo vazio
+ * para completar a linha de três do Discord.
+ */
+function resourceFields(resources: SheetResource[]): APIEmbedField[] {
+  const fields: APIEmbedField[] = [];
+  resources.forEach((r, i) => {
+    fields.push({
+      name: `${r.label} ${amount(r, '/')}${r.detail ? ` · ${r.detail}` : ''}`.slice(0, 256),
+      value: gauge(r) || BLANK,
+      inline: true,
+    });
+    if (i % 2 === 1 || i === resources.length - 1) {
+      fields.push({ name: BLANK, value: BLANK, inline: true });
+    }
+  });
+  return fields;
 }
 
 /** Aviso de mundo fechado, com a hora relativa da cópia, como "há 2 horas". */
@@ -75,11 +115,14 @@ function publicImage(img: string | undefined): string | undefined {
 /** Painel fixado no tópico: recursos e os botões de acesso. */
 export function panelMessage(panel: PanelData): BaseMessageOptions {
   const { sheet, table } = panel;
+  // sistemas com resumo próprio, como Vampiro, seguem o desenho da ficha: recursos em campos
+  const layout = sheet.overview !== undefined;
+  const status = panel.online || !sheet.savedAt ? 'Mundo online' : offlineNotice(sheet.savedAt);
   const lines = [
     ...(sheet.subtitle ? [sheet.subtitle] : []),
-    panel.online || !sheet.savedAt ? 'Mundo online' : offlineNotice(sheet.savedAt),
+    [status, ...(sheet.facts ?? [])].join(' · '),
   ];
-  if (sheet.resources.length > 0) lines.push('', ...resourceLines(sheet.resources));
+  if (!layout && sheet.resources.length > 0) lines.push('', ...resourceLines(sheet.resources));
 
   const embed = new EmbedBuilder()
     .setColor(sheet.color ?? ACCENT)
@@ -87,19 +130,16 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
     .setDescription(lines.join('\n').slice(0, MAX_DESCRIPTION));
   const image = publicImage(sheet.img);
   if (image) embed.setThumbnail(image);
-  // o resumo no formato da ficha do sistema, com colunas lado a lado
-  for (const block of (sheet.overview ?? []).slice(0, MAX_FIELDS)) {
-    embed.addFields({
-      name: block.label.slice(0, 256),
-      value: block.text.slice(0, 1024) || '—',
+  const fields = layout ? resourceFields(sheet.resources) : [];
+  for (const block of sheet.overview ?? []) {
+    fields.push({
+      name: block.label.slice(0, 256) || BLANK,
+      value: block.text.slice(0, 1024) || BLANK,
       inline: block.inline ?? false,
     });
   }
-  if (panel.lastRoll) {
-    embed.setFooter({
-      text: `Última rolagem: ${panel.lastRoll.total} em ${panel.lastRoll.formula}`,
-    });
-  }
+  if (fields.length > 0) embed.addFields(fields.slice(0, MAX_FIELDS));
+  if (panel.lastRoll) embed.setFooter({ text: lastRollText(panel) });
 
   const target = `${table.id}/${sheet.actorId}`;
   const button = (id: string, label: string, style = ButtonStyle.Secondary) =>
@@ -120,14 +160,15 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
   if (panel.capabilities.includes('resources') && sheet.resources.length > 0) {
     view.push(action(PANEL_IDS.resources, 'Recursos'));
   }
-  view.push(button(PANEL_IDS.sheet, 'Ficha'));
+  // o resumo já mostra a ficha; a Ficha separada fica para os outros sistemas
+  if (!layout) view.push(button(PANEL_IDS.sheet, 'Ficha'));
   if (panel.capabilities.includes('items') && sheet.sections.length > 0) {
     view.push(button(PANEL_IDS.items, 'Itens'));
   }
   view.push(button(PANEL_IDS.history, 'Histórico'));
   // o Foundry desenha a ficha na hora, então precisa do mundo aberto
   if (panel.capabilities.includes('sheetImage')) {
-    view.push(action(PANEL_IDS.foundry, 'Ver no Foundry'));
+    view.push(action(PANEL_IDS.foundry, 'Ver como no Foundry'));
   }
   return {
     embeds: [embed],
@@ -135,6 +176,17 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
       .filter((row) => row.length > 0)
       .map((row) => new ActionRowBuilder<ButtonBuilder>().addComponents(row)),
   };
+}
+
+/** "Última rolagem: Carisma + Persuasão, dificuldade 3 · 4 sucessos", ou o total da fórmula. */
+function lastRollText(panel: PanelData): string {
+  const roll = panel.lastRoll;
+  if (!roll) return '';
+  if (panel.capabilities.includes('dicePool')) {
+    const word = roll.total === 1 ? 'sucesso' : 'sucessos';
+    return `Última rolagem: ${roll.formula} · ${String(roll.total)} ${word}`;
+  }
+  return `Última rolagem: ${String(roll.total)} em ${roll.formula}`;
 }
 
 /**

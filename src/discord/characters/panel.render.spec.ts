@@ -199,38 +199,77 @@ describe('painel de sistemas com parada e ações', () => {
 });
 
 describe('ficha no formato do sistema', () => {
-  it('desenha caixinhas: marcadas, vazias e meio marcadas', () => {
-    expect(boxes(5, { lead: 2 })).toBe('■■□□□');
-    expect(boxes(5, { half: 1, tail: 1 })).toBe('□□□◪■');
-    expect(boxes(10, { lead: 7, half: 1 })).toBe('■■■■■■■□□◪');
-    expect(boxes(3, { lead: 5, half: 2 })).toBe('■■■');
+  it('desenha caixinhas: Fome, pontos ativos, dano superficial e agravado', () => {
+    expect(boxes(5, { lead: 2, tone: 'blood' })).toBe('🟥🟥🔲🔲🔲');
+    expect(boxes(5, { half: 1, tail: 1 })).toBe('🔲🔲🔲🟧🟥');
+    expect(boxes(10, { lead: 7, half: 1 })).toBe('⬜⬜⬜⬜⬜⬜⬜🔲🔲🟧');
+    expect(boxes(3, { lead: 5, half: 2 })).toBe('⬜⬜⬜');
   });
 
-  it('mostra a linha do clã, as colunas e o Ver no Foundry', () => {
+  it('segue a Opção 1: recursos em duas colunas, seções e Ver como no Foundry', () => {
     const vampire: SheetView = {
       ...SHEET,
-      subtitle: 'Vampiro · Toreador',
-      resources: [{ key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2 } }],
+      subtitle: 'Vampiro · Toreador · 12ª geração',
+      facts: ['Potência do Sangue 1'],
+      resources: [
+        { key: 'hunger', label: 'Fome', value: 2, max: 5, track: { lead: 2, tone: 'blood' } },
+        {
+          key: 'humanity',
+          label: 'Humanidade',
+          value: 7,
+          max: 10,
+          showMax: false,
+          detail: '1 Mancha',
+          track: { lead: 7, half: 1 },
+        },
+        {
+          key: 'health',
+          label: 'Vitalidade',
+          value: 4,
+          max: 5,
+          detail: '1 superficial',
+          track: { half: 1 },
+        },
+      ],
       overview: [
-        { label: 'Atributos físicos', text: 'Força ●●○○○', inline: true },
-        { label: 'Disciplinas', text: 'Presença ●●●○○' },
+        { label: 'ATRIBUTOS', text: '' },
+        { label: 'Físicos', text: 'Força ●●○○○', inline: true },
       ],
     };
     const { embed, components } = json(
       panelMessage(
-        panel({ sheet: vampire, capabilities: ['sheet', 'dicePool', 'resources', 'sheetImage'] }),
+        panel({
+          sheet: vampire,
+          capabilities: ['sheet', 'dicePool', 'resources', 'actions', 'items', 'sheetImage'],
+          lastRoll: { formula: 'Carisma + Persuasão, dificuldade 3', total: 4 },
+        }),
       ),
     );
+    const blank = '\u200b';
 
-    expect(embed.description).toBe('Vampiro · Toreador\nMundo online\n\n**Fome** 2 / 5\n■■□□□');
+    expect(embed.description).toBe(
+      'Vampiro · Toreador · 12ª geração\nMundo online · Potência do Sangue 1',
+    );
     expect(embed.fields).toEqual([
-      { name: 'Atributos físicos', value: 'Força ●●○○○', inline: true },
-      { name: 'Disciplinas', value: 'Presença ●●●○○', inline: false },
+      { name: 'Fome 2/5', value: '🟥🟥🔲🔲🔲', inline: true },
+      { name: 'Humanidade 7 · 1 Mancha', value: '⬜⬜⬜⬜⬜⬜⬜🔲🔲🟧', inline: true },
+      { name: blank, value: blank, inline: true },
+      { name: 'Vitalidade 4/5 · 1 superficial', value: '🔲🔲🔲🔲🟧', inline: true },
+      { name: blank, value: blank, inline: true },
+      { name: 'ATRIBUTOS', value: blank, inline: false },
+      { name: 'Físicos', value: 'Força ●●○○○', inline: true },
     ]);
-    expect(components.at(-1)).toMatchObject({
-      custom_id: 'panel/foundry/3/helena',
-      label: 'Ver no Foundry',
-      disabled: false,
-    });
+    expect(embed.footer?.text).toBe(
+      'Última rolagem: Carisma + Persuasão, dificuldade 3 · 4 sucessos',
+    );
+    expect(components.map((c) => (c as { label?: string }).label)).toEqual([
+      'Rolar',
+      'Repetir Carisma + Persuasão, dificuldade 3',
+      'Ações',
+      'Recursos',
+      'Itens',
+      'Histórico',
+      'Ver como no Foundry',
+    ]);
   });
 });

@@ -9,8 +9,7 @@ import type { SystemAction } from '../../systems/core/system-adapter.js';
 
 export const ACTION_ID = 'act/run';
 
-/** Vinho da ficha Everest, como o painel de Vampiro. */
-const ACCENT = 0xa53851;
+const ACCENT = 0x8b1e2d;
 
 /** Tela Ações, só para quem tocou: as ações do sistema num menu, com o resultado da última. */
 export function actionsScreen(

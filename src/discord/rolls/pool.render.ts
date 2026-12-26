@@ -19,8 +19,7 @@ export const POOL_IDS = {
   go: 'pool/go',
 } as const;
 
-/** Vinho da ficha Everest, como o painel de Vampiro. */
-const ACCENT = 0xa53851;
+const ACCENT = 0x8b1e2d;
 const NONE = '-';
 
 /** Estado da tela Parada; vai inteiro nos IDs dos componentes, sem guardar nada. */
