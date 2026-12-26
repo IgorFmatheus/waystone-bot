@@ -180,22 +180,28 @@ export function readActor(actorId: string): ActorData | NotFound {
   const actor = game?.actors.get(actorId);
   if (!actor) return { notFound: true };
 
-  const seen = new WeakSet<object>();
+  // só os objetos do caminho atual contam como laço: o wod5e põe os poderes dentro da ficha
+  // (disciplines.<id>.powers), e marcar tudo o que já foi visto esvaziava o item depois
+  const path = new WeakSet<object>();
   const copy = (value: unknown, depth: number): unknown => {
     if (value === null || typeof value !== 'object') {
       return typeof value === 'function' || typeof value === 'symbol' ? undefined : value;
     }
-    if (depth > 8 || seen.has(value)) return undefined;
-    seen.add(value);
-    if (value instanceof Set) return [...value].map((v) => copy(v, depth + 1));
-    if (Array.isArray(value)) return value.map((v) => copy(v, depth + 1));
-    const out: Record<string, unknown> = {};
-    for (const [key, v] of Object.entries(value)) {
-      if (key === 'parent' || key.startsWith('_')) continue;
-      const c = copy(v, depth + 1);
-      if (c !== undefined) out[key] = c;
+    if (depth > 8 || path.has(value)) return undefined;
+    path.add(value);
+    try {
+      if (value instanceof Set) return [...value].map((v) => copy(v, depth + 1));
+      if (Array.isArray(value)) return value.map((v) => copy(v, depth + 1));
+      const out: Record<string, unknown> = {};
+      for (const [key, v] of Object.entries(value)) {
+        if (key === 'parent' || key.startsWith('_')) continue;
+        const c = copy(v, depth + 1);
+        if (c !== undefined) out[key] = c;
+      }
+      return out;
+    } finally {
+      path.delete(value);
     }
-    return out;
   };
 
   const OWNER = 3;
