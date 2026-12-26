@@ -155,3 +155,29 @@ export const sheetCache = sqliteTable(
 );
 
 export type SheetCacheRow = typeof sheetCache.$inferSelect;
+
+/**
+ * Mensagem do chat do Foundry espelhada no Discord, uma linha por canal em que foi publicada,
+ * para editar ou apagar junto quando o Foundry editar ou apagar a original.
+ */
+export const mirroredMessages = sqliteTable(
+  'mirrored_messages',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    foundryMessageId: text('foundry_message_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    discordMessageId: text('discord_message_id').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [
+    index('mirrored_messages_foundry_idx').on(t.tableId, t.foundryMessageId),
+    index('mirrored_messages_created_idx').on(t.createdAt),
+  ],
+);
+
+export type MirroredMessageRow = typeof mirroredMessages.$inferSelect;

@@ -11,6 +11,7 @@ import {
   type BaseMessageOptions,
 } from 'discord.js';
 import type { RollOutcome } from '../../application/rolls/roll.service.js';
+import type { DiceRoll } from '../../dice/formula.js';
 import type { RollMode } from '../../foundry/foundry-client.js';
 
 export const ROLL_IDS = {
@@ -161,8 +162,9 @@ export function formulaModal(target: { tableId: number; actorId: string }, mode:
     );
 }
 
-function diceLine(outcome: RollOutcome): string {
-  return outcome.result.dice
+/** Dados de cada termo, com os descartados riscados: 2d20kh: 14, ~~5~~. */
+export function diceLine(dice: DiceRoll[]): string {
+  return dice
     .map((d) => {
       const values = d.results.map((r) => (r.kept ? String(r.value) : `~~${String(r.value)}~~`));
       return `${d.notation}: ${values.join(', ')}`;
@@ -173,7 +175,7 @@ function diceLine(outcome: RollOutcome): string {
 /** Cartão do resultado, como o do chat do Foundry. */
 export function rollResult(outcome: RollOutcome): EmbedBuilder {
   const lines = [`**Fórmula** ${outcome.result.formula}`];
-  const dice = diceLine(outcome);
+  const dice = diceLine(outcome.result.dice);
   if (dice) lines.push(`**Dados** ${dice}`);
   return new EmbedBuilder()
     .setColor(ACCENT)

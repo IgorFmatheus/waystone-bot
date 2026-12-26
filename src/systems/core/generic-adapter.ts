@@ -1,8 +1,15 @@
 import { parseFormula } from '../../dice/formula.js';
-import type { ActorData, FoundryClient, RollResult } from '../../foundry/foundry-client.js';
+import { firstHeading, htmlToText } from '../../common/html.js';
+import type {
+  ActorData,
+  ChatMessageData,
+  FoundryClient,
+  RollResult,
+} from '../../foundry/foundry-client.js';
 import { UnsupportedError } from './errors.js';
 import type {
   Capability,
+  ChatView,
   RollOption,
   RollRequest,
   SheetResource,
@@ -76,6 +83,22 @@ export class GenericAdapter implements SystemAdapter {
 
   actions(): SystemAction[] {
     return [];
+  }
+
+  /** Autor, título do cartão, texto sem HTML e as rolagens com fórmula e total. */
+  describeChatMessage(message: ChatMessageData): ChatView {
+    const heading = firstHeading(message.content);
+    const title = message.flavor ? htmlToText(message.flavor) : heading;
+    let text = htmlToText(message.content);
+    if (heading && title === heading) text = text.replace(heading, '').trim();
+    // nas rolagens, o conteúdo costuma ser só o total, que já aparece no cartão
+    if (message.rolls.length > 0 && /^[-+]?[0-9.,]*$/.test(text)) text = '';
+    return {
+      author: message.speakerAlias ?? 'Foundry',
+      ...(title ? { title } : {}),
+      ...(text ? { text } : {}),
+      rolls: message.rolls,
+    };
   }
 
   protected async resources(actor: ActorData): Promise<SheetResource[]> {

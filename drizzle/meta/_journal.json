@@ -36,6 +36,13 @@
       "when": 1798246024257,
       "tag": "0004_add_sheet_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798247690847,
+      "tag": "0005_add_mirrored_messages",
+      "breakpoints": true
     }
   ]
 }

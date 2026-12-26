@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { MirroredMessagesRepository } from './mirrored-messages.repository.js';
 import { SheetCacheRepository } from './sheet-cache.repository.js';
 import { AuditRepository } from './audit.repository.js';
 import { CharacterThreadsRepository } from './character-threads.repository.js';
@@ -14,6 +15,7 @@ import { TablesRepository } from './tables.repository.js';
     CharacterThreadsRepository,
     AuditRepository,
     SheetCacheRepository,
+    MirroredMessagesRepository,
   ],
   exports: [
     TablesRepository,
@@ -21,6 +23,7 @@ import { TablesRepository } from './tables.repository.js';
     CharacterThreadsRepository,
     AuditRepository,
     SheetCacheRepository,
+    MirroredMessagesRepository,
   ],
 })
 export class PersistenceModule {}
