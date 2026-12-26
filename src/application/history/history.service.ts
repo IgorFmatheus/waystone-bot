@@ -287,7 +287,8 @@ export class HistoryService {
     const what =
       view.title ?? view.text?.split('\n')[0] ?? (view.rolls.length > 0 ? 'Rolagem' : '');
     if (!what && view.rolls.length === 0) return;
-    const rolls = view.rolls.map((r) => `${r.formula} = ${String(r.total)}`).join(', ');
+    const rolls =
+      view.summary ?? view.rolls.map((r) => `${r.formula} = ${String(r.total)}`).join(', ');
     this.record(table, actorId, 'action', rolls ? `${what}: ${rolls}` : what, visibility);
   }
 }

@@ -85,6 +85,7 @@ src/
   persistence/    SQLite com Drizzle; migrações em drizzle/
   systems/core/   contrato SystemAdapter, GenericAdapter e registro
   systems/profiles/ perfis de sistema em JSON; bundled/ tem os que vêm com o bot
+  systems/wod5e/  especialização de Vampiro: A Máscara 5ª edição
 test/             Foundry simulado em HTTP para testar a sessão real
 ```
 
@@ -108,7 +109,20 @@ Um perfil em JSON diz onde ficam os recursos e os campos da ficha de um sistema 
 }
 ```
 
-`@caminho` lê o valor em `actor.system`. As rolagens aparecem no autocomplete do `/roll`, nas favoritas da tela de rolagem e no menu de cada aba da ficha. Um perfil inválido impede o bot de iniciar, com o motivo no log. A especialização de Vampiro entra na próxima etapa da [arquitetura](docs/arquitetura.md#etapas).
+`@caminho` lê o valor em `actor.system`. As rolagens aparecem no autocomplete do `/roll`, nas favoritas da tela de rolagem e no menu de cada aba da ficha. Um perfil inválido impede o bot de iniciar, com o motivo no log.
+
+### Vampiro: A Máscara (V5)
+
+Mundos com o sistema [World of Darkness 5e](https://foundryvtt.com/packages/wod5e) (`wod5e`) usam a especialização de Vampiro, testada com a versão 5.3 do sistema. As rolagens passam pela API do sistema, que publica o cartão no chat e aplica a Fome.
+
+- **Painel:** Fome, Vitalidade e Força de Vontade com o dano superficial e o agravado, e Humanidade com as Manchas. Em **Recursos**, − é um dano superficial e + cura um ponto, primeiro o superficial.
+- **Rolar:** abre a tela Parada: atributo, depois habilidade, Disciplina ou outro atributo, dificuldade, dados extras e modo. Os dados de Fome entram no lugar dos comuns, e o resultado vem em sucessos, com crítico, crítico confuso e falha bestial. A última parada fica nas favoritas do `/roll` e no **Repetir**.
+- **Ações** (botão no painel ou `/action`): Teste de sangue, Curar com sangue (pela Potência do Sangue), Teste de Remorso, usar um poder (Testes de sangue do custo, rerrolados quando a Potência permite, e a parada do poder), dano agravado e receber uma Mancha.
+- **Ficha:** atributos, habilidades e Disciplinas em pontos, com os poderes; os poderes podem ser rolados pelo menu da aba.
+
+Ainda não entram: modificadores situacionais do sistema, Surto de Sangue e rerrolagem com Força de Vontade; use os dados extras da tela ou o Foundry. Carniçais usam as mesmas regras, sem Fome.
+
+Para testar sem um Foundry, use `FOUNDRY_CLIENT=fake` com `FAKE_WORLD=vampire`: Ana joga com Lúcia, uma vampira, e Bruno com Marcos, um carniçal.
 
 ## Fluxo de trabalho
 

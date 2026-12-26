@@ -37,6 +37,7 @@ import type { TableRow } from '../../persistence/schema.js';
 import { CharacterContext, notInGuild } from '../characters/character-context.js';
 import { PANEL_IDS } from '../characters/panel.render.js';
 import { replyWithError } from '../interaction-errors.js';
+import { PoolCommands } from './pool.commands.js';
 import { RollAutocomplete } from './roll.autocomplete.js';
 import { RollPublisher } from './roll-publisher.service.js';
 import {
@@ -83,6 +84,7 @@ export class RollCommands {
     private readonly rolls: RollService,
     private readonly publisher: RollPublisher,
     private readonly threads: CharacterThreadsRepository,
+    private readonly pools: PoolCommands,
   ) {}
 
   @UseInterceptors(RollAutocomplete)
@@ -101,6 +103,8 @@ export class RollCommands {
       if (options.formula) {
         const what = parseFavorite(options.formula) ?? options.formula;
         await this.rollAndReply(interaction, table, actorId, what, mode);
+      } else if (this.usesPools(table)) {
+        await this.pools.open(interaction, table, actorId, mode);
       } else {
         await this.showScreen(interaction, table, actorId, { ...DEFAULT_ROLL, mode });
       }
@@ -119,10 +123,12 @@ export class RollCommands {
       if (!interaction.inCachedGuild()) throw notInGuild();
       const table = this.context.table(interaction, tableId);
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await this.showScreen(interaction, table, actorId, {
-        ...DEFAULT_ROLL,
-        mode: this.lastMode(table, actorId),
-      });
+      const mode = this.lastMode(table, actorId);
+      if (this.usesPools(table)) {
+        await this.pools.open(interaction, table, actorId, mode);
+      } else {
+        await this.showScreen(interaction, table, actorId, { ...DEFAULT_ROLL, mode });
+      }
     } catch (error) {
       await replyWithError(interaction, error, this.logger);
     }
@@ -341,6 +347,11 @@ export class RollCommands {
     } catch (error) {
       await replyWithError(interaction, error, this.logger);
     }
+  }
+
+  /** Sistemas de parada, como Vampiro, abrem a tela Parada no lugar da de fórmula. */
+  private usesPools(table: TableRow): boolean {
+    return this.characters.adapter(table).capabilities().includes('dicePool');
   }
 
   private lastMode(table: TableRow, actorId: string): RollMode {

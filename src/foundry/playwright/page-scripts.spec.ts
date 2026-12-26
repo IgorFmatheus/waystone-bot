@@ -8,6 +8,7 @@ import {
   readUsers,
   rollInPage,
   updateActorInPage,
+  wod5eRollInPage,
   type FoundryWindow,
   type PageEvent,
 } from './page-scripts.js';
@@ -18,6 +19,7 @@ const KEYS = [
   'ChatMessage',
   'TokenDocument',
   'Hooks',
+  'WOD5E',
   '__waystoneEmit',
   '__waystoneHooks',
 ];
@@ -91,7 +93,12 @@ function foundry() {
     Hooks: {
       on: (name, fn) => {
         hooks.set(name, [...(hooks.get(name) ?? []), fn as (...args: unknown[]) => void]);
-        return 1;
+        return (hooks.get(name) ?? []).length;
+      },
+      off: (name, id) => {
+        const list = [...(hooks.get(name) ?? [])];
+        list.splice(id - 1, 1, () => undefined);
+        hooks.set(name, list);
       },
     },
   };
@@ -144,7 +151,7 @@ describe('scripts da página do Foundry', () => {
       img: 'icons/helena.webp',
       ownerUserIds: ['u-ana'],
       system: { attributes: { hp: { value: 7, max: 10 } }, tags: ['elfa'] },
-      items: [{ id: 'i1', name: 'Espada', type: 'weapon' }],
+      items: [{ id: 'i1', name: 'Espada', type: 'weapon', system: {} }],
     });
     expect(readActor('nada')).toEqual({ notFound: true });
   });
@@ -185,6 +192,94 @@ describe('scripts da página do Foundry', () => {
       { speaker: { actor: 'helena' }, flavor: 'Ataque', flags: { waystone: { bot: true } } },
       { rollMode: 'gmroll' },
     );
+  });
+
+  it('rola pela API do wod5e e marca a mensagem como do bot', async () => {
+    const roll = {
+      formula: '3dvcs>5 + 2dgcs>5',
+      total: 4,
+      options: { difficulty: 3 },
+      dice: [
+        { expression: '3dvcs>5', results: [{ result: 10 }, { result: 10 }, { result: 2 }] },
+        { expression: '2dgcs>5', results: [{ result: 1 }, { result: 6 }] },
+      ],
+    };
+    const api = {
+      Roll: vi.fn((options: Record<string, unknown>) => {
+        const message: Record<string, unknown> = {
+          id: 'msg-9',
+          speaker: { actor: 'helena' },
+          rolls: [roll],
+          flags: {},
+          updateSource: (changes: Record<string, unknown>) => {
+            if (changes['flags.waystone.bot']) message.flags = { waystone: { bot: true } };
+          },
+        };
+        world.fire('preCreateChatMessage', message);
+        world.fire('createChatMessage', message);
+        return Promise.resolve(options);
+      }),
+    };
+    Object.assign(globalThis, { WOD5E: { api } });
+
+    const result = await wod5eRollInPage({
+      actorId: 'helena',
+      mode: 'gmroll',
+      title: 'Força + Briga',
+      basicDice: 3,
+      hungerDice: 2,
+      difficulty: 3,
+      increaseHunger: false,
+      rerollHunger: false,
+    });
+
+    expect(result).toEqual({
+      formula: '3dvcs>5 + 2dgcs>5',
+      total: 4,
+      difficulty: 3,
+      dice: [
+        {
+          notation: '3dvcs>5',
+          results: [
+            { value: 10, kept: true },
+            { value: 10, kept: true },
+            { value: 2, kept: true },
+          ],
+        },
+        {
+          notation: '2dgcs>5',
+          results: [
+            { value: 1, kept: true },
+            { value: 6, kept: true },
+          ],
+        },
+      ],
+      chatMessageId: 'msg-9',
+    });
+    expect(api.Roll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        basicDice: 3,
+        advancedDice: 2,
+        quickRoll: true,
+        rollMode: 'gmroll',
+        difficulty: 3,
+      }),
+    );
+  });
+
+  it('avisa quando o mundo não tem a API do wod5e', async () => {
+    await expect(
+      wod5eRollInPage({
+        actorId: 'helena',
+        mode: 'publicroll',
+        title: 'X',
+        basicDice: 1,
+        hungerDice: 0,
+        difficulty: 0,
+        increaseHunger: false,
+        rerollHunger: false,
+      }),
+    ).resolves.toEqual({ unsupported: true });
   });
 
   it('altera a ficha pelo Actor#update', async () => {

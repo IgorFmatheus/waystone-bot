@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
 import { loadInstances, type FoundryInstanceConfig } from '../config/instances.js';
 import { FakeFoundryClient } from './fake/fake-foundry-client.js';
+import { sampleWorld, vampireWorld } from './fake/sample-world.js';
 import type { FoundryClient } from './foundry-client.js';
 import { BrowserHost } from './playwright/browser-host.js';
 import { PlaywrightFoundryClient } from './playwright/playwright-foundry-client.js';
@@ -85,7 +86,10 @@ export class FoundryConnections
     mode: Env['FOUNDRY_CLIENT'],
     instance: FoundryInstanceConfig,
   ): FoundryClient {
-    if (mode === 'fake') return new FakeFoundryClient();
+    if (mode === 'fake') {
+      const world = this.config.get('FAKE_WORLD', { infer: true });
+      return new FakeFoundryClient(world === 'vampire' ? vampireWorld() : sampleWorld());
+    }
     const password = process.env[instance.senhaEnv];
     if (!password) {
       throw new Error(

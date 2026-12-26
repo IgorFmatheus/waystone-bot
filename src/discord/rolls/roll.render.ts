@@ -205,7 +205,12 @@ export function rollResult(outcome: RollOutcome): EmbedBuilder {
   if (dice) lines.push(`**Dados** ${dice}`);
   return new EmbedBuilder()
     .setColor(ACCENT)
-    .setTitle(`${outcome.actorName}: ${String(outcome.result.total)}`)
+    .setTitle(
+      `${outcome.actorName}: ${outcome.result.summary ?? String(outcome.result.total)}`.slice(
+        0,
+        256,
+      ),
+    )
     .setDescription(lines.join('\n'))
     .setFooter({ text: MODES[outcome.mode].split(':')[0] ?? '' });
 }

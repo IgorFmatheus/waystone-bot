@@ -16,6 +16,7 @@ export const PANEL_IDS = {
   repeat: 'panel/repeat',
   resources: 'panel/resources',
   history: 'panel/history',
+  actions: 'panel/actions',
   sheet: 'panel/sheet',
   items: 'panel/items',
   section: 'sheet/section',
@@ -33,11 +34,13 @@ export function bar(value: number, max: number): string {
 }
 
 export function resourceLines(resources: SheetResource[]): string[] {
-  return resources.map((r) =>
-    r.max === undefined
-      ? `**${r.label}** ${r.value}`
-      : `**${r.label}** ${r.value} / ${r.max}\n${bar(r.value, r.max)}`,
-  );
+  return resources.map((r) => {
+    const line =
+      r.max === undefined
+        ? `**${r.label}** ${r.value}`
+        : `**${r.label}** ${r.value} / ${r.max}\n${bar(r.value, r.max)}`;
+    return r.detail ? `${line} ${r.detail}` : line;
+  });
 }
 
 /** Aviso de mundo fechado, com a hora relativa da cópia, como "há 2 horas". */
@@ -76,12 +79,13 @@ export function panelMessage(panel: PanelData): BaseMessageOptions {
     button(id, label, style).setDisabled(!panel.online);
 
   const play: ButtonBuilder[] = [];
-  if (panel.capabilities.includes('formulaRoll')) {
+  if (panel.capabilities.includes('formulaRoll') || panel.capabilities.includes('dicePool')) {
     play.push(action(PANEL_IDS.roll, 'Rolar', ButtonStyle.Primary));
     if (panel.lastRoll) {
       play.push(action(PANEL_IDS.repeat, `Repetir ${panel.lastRoll.formula}`.slice(0, 80)));
     }
   }
+  if (panel.capabilities.includes('actions')) play.push(action(PANEL_IDS.actions, 'Ações'));
   const view: ButtonBuilder[] = [];
   if (panel.capabilities.includes('resources') && sheet.resources.length > 0) {
     view.push(action(PANEL_IDS.resources, 'Recursos'));

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { WorldOfflineError } from '../../foundry/foundry-client.js';
 import { FakeFoundryClient } from '../../foundry/fake/fake-foundry-client.js';
 import { sampleWorld } from '../../foundry/fake/sample-world.js';
 import type { FoundryConnections } from '../../foundry/foundry-connections.js';
@@ -51,6 +52,20 @@ describe('CharacterService', () => {
   it('acha o personagem selecionado no usuário do Foundry', async () => {
     await expect(service.mainCharacter(table, 'user-ana')).resolves.toMatchObject({ id: 'helena' });
     await expect(service.mainCharacter(table, 'user-carla')).resolves.toBeUndefined();
+  });
+
+  it('explica quando a instância está com outro mundo aberto', async () => {
+    world.worldId = 'outro-mundo';
+    world.worldTitle = 'Outro Mundo';
+
+    await expect(service.mainCharacter(table, 'user-ana')).rejects.toThrow(
+      /outro mundo aberto \(Outro Mundo\), não o desta mesa/,
+    );
+    await expect(service.mainCharacter(table, 'user-ana')).rejects.toBeInstanceOf(
+      WorldOfflineError,
+    );
+    client.setOnline(false);
+    await expect(service.mainCharacter(table, 'user-ana')).rejects.toThrow(/está fechado/);
   });
 
   it('lista os donos vinculados, incluindo personagens compartilhados', async () => {

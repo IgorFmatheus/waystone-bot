@@ -12,11 +12,20 @@ const MAX_TEXT = 3500;
 export function chatEmbed(view: ChatView, mode: RollMode): EmbedBuilder {
   const lines: string[] = [];
   if (view.text) lines.push(truncate(view.text, MAX_TEXT));
-  for (const roll of view.rolls) {
+  if (view.summary) {
     if (lines.length > 0) lines.push('');
-    lines.push(`**${roll.formula}** = **${String(roll.total)}**`);
-    const dice = diceLine(roll.dice);
-    if (dice) lines.push(dice);
+    lines.push(`**${view.summary}**`);
+    for (const roll of view.rolls) {
+      const dice = diceLine(roll.dice);
+      if (dice) lines.push(dice);
+    }
+  } else {
+    for (const roll of view.rolls) {
+      if (lines.length > 0) lines.push('');
+      lines.push(`**${roll.formula}** = **${String(roll.total)}**`);
+      const dice = diceLine(roll.dice);
+      if (dice) lines.push(dice);
+    }
   }
 
   const embed = new EmbedBuilder()

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UserError } from '../../common/errors.js';
 import {
   ActorNotFoundError,
+  OtherWorldOpenError,
   WorldOfflineError,
   type ActorData,
 } from '../../foundry/foundry-client.js';
@@ -52,7 +53,7 @@ export class CharacterService {
 
   /** O personagem selecionado no usuário do Foundry, se houver. */
   async mainCharacter(table: TableRow, foundryUserId: string): Promise<ActorData | undefined> {
-    if (!(await this.isLive(table))) throw new WorldOfflineError();
+    if (!(await this.isLive(table))) throw await this.notLive(table);
     const client = this.foundry.client(table.instanceId);
     const user = (await client.listUsers()).find((u) => u.id === foundryUserId);
     if (!user?.characterId) return undefined;
@@ -148,6 +149,15 @@ export class CharacterService {
     return status.online && status.worldId === table.worldId;
   }
 
+  /** Explica por que a mesa não está ao vivo: mundo fechado ou outro mundo aberto. */
+  private async notLive(table: TableRow): Promise<WorldOfflineError> {
+    const status = await this.foundry.client(table.instanceId).getStatus();
+    if (status.online && status.worldId && status.worldId !== table.worldId) {
+      return new OtherWorldOpenError(status.worldTitle ?? status.worldId, table.worldTitle);
+    }
+    return new WorldOfflineError();
+  }
+
   private async character(
     table: TableRow,
     actorId: string,
@@ -158,7 +168,7 @@ export class CharacterService {
       this.cache.saveOwners(owners(table, actor));
       return actor;
     }
-    if (!allowCopy) throw new WorldOfflineError();
+    if (!allowCopy) throw await this.notLive(table);
     const cached = this.cache.find(table.id, actorId);
     if (!cached) throw new UserError(NO_COPY);
     return { id: cached.actorId, name: cached.actorName, ownerUserIds: cached.ownerUserIds };

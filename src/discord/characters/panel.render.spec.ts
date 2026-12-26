@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PanelData } from '../../application/characters/character.service.js';
 import type { TableRow } from '../../persistence/schema.js';
 import type { SheetView } from '../../systems/core/system-adapter.js';
-import { bar, panelMessage, sheetMessage } from './panel.render.js';
+import { bar, panelMessage, resourceLines, sheetMessage } from './panel.render.js';
 
 const SHEET: SheetView = {
   actorId: 'helena',
@@ -162,5 +162,38 @@ describe('sheetMessage', () => {
     });
     expect(json(sheetMessage({ ...sheet, savedAt: new Date() }, 3, 1)).components).toHaveLength(1);
     expect(json(sheetMessage(sheet, 3, 0)).components).toHaveLength(1);
+  });
+});
+
+describe('resourceLines', () => {
+  it('mostra o complemento depois da barra, como o dano de Vampiro', () => {
+    expect(
+      resourceLines([
+        {
+          key: 'health',
+          label: 'Vitalidade',
+          value: 4,
+          max: 5,
+          detail: '1 superficial, 0 agravado',
+        },
+      ]),
+    ).toEqual(['**Vitalidade** 4 / 5\n▰▰▰▰▰▰▰▰▱▱ 1 superficial, 0 agravado']);
+  });
+});
+
+describe('painel de sistemas com parada e ações', () => {
+  it('mostra Rolar e Ações para Vampiro', () => {
+    const message = panelMessage(
+      panel({ capabilities: ['sheet', 'dicePool', 'resources', 'actions'] }),
+    );
+    const ids = json(message).components.map((c) => (c as { custom_id?: string }).custom_id);
+
+    expect(ids).toEqual([
+      'panel/roll/3/helena',
+      'panel/actions/3/helena',
+      'panel/resources/3/helena',
+      'panel/sheet/3/helena',
+      'panel/history/3/helena',
+    ]);
   });
 });

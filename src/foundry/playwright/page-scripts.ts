@@ -25,7 +25,9 @@ interface FoundryActor extends FoundryDocument {
   img?: string | null;
   ownership: Record<string, number>;
   system: unknown;
-  items: { contents: (FoundryDocument & { type: string; img?: string | null })[] };
+  items: {
+    contents: (FoundryDocument & { type: string; img?: string | null; system?: unknown })[];
+  };
   update(changes: Record<string, unknown>): Promise<unknown>;
   getRollData(): Record<string, unknown>;
 }
@@ -39,6 +41,7 @@ interface DiceTerm {
 interface FoundryRoll {
   formula: string;
   total?: number;
+  options?: { difficulty?: unknown };
   dice: DiceTerm[];
   evaluate(): Promise<FoundryRoll>;
   toMessage(
@@ -49,6 +52,7 @@ interface FoundryRoll {
 
 interface FoundryChatMessage {
   id: string;
+  updateSource?(changes: Record<string, unknown>): void;
   blind?: boolean;
   whisper?: string[];
   author?: { id: string } | null;
@@ -85,7 +89,11 @@ export interface FoundryWindow {
   TokenDocument?: {
     implementation: { getTrackedAttributes(type: string): { bar: string[][] } };
   };
-  Hooks?: { on(hook: string, fn: (...args: never[]) => void): number };
+  Hooks?: {
+    on(hook: string, fn: (...args: never[]) => void): number;
+    off?(hook: string, id: number): void;
+  };
+  WOD5E?: { api?: { Roll(options: Record<string, unknown>): Promise<unknown> } };
   __waystoneEmit?: (event: PageEvent) => void;
   __waystoneHooks?: boolean;
 }
@@ -170,12 +178,18 @@ export function readActor(actorId: string): ActorData | NotFound {
     ...(actor.img ? { img: actor.img } : {}),
     ownerUserIds,
     system: (copy(actor.system, 0) ?? {}) as Record<string, unknown>,
-    items: actor.items.contents.map((i) => ({
-      id: i.id,
-      name: i.name,
-      type: i.type,
-      ...(i.img ? { img: i.img } : {}),
-    })),
+    items: actor.items.contents.map((i) => {
+      // descrições em HTML pesam e o bot não as mostra
+      const system = (copy(i.system, 0) ?? {}) as Record<string, unknown>;
+      delete system.description;
+      return {
+        id: i.id,
+        name: i.name,
+        type: i.type,
+        ...(i.img ? { img: i.img } : {}),
+        system,
+      };
+    }),
   };
 }
 
@@ -241,6 +255,79 @@ export async function rollInPage(args: {
 }
 
 /**
+ * Rola uma parada de World of Darkness 5e pela API do sistema, sem abrir a janela de rolagem.
+ * A API não devolve a rolagem, então a mensagem criada é marcada como do bot no
+ * `preCreateChatMessage` e lida no `createChatMessage`.
+ */
+export async function wod5eRollInPage(args: {
+  actorId: string;
+  mode: string;
+  title: string;
+  basicDice: number;
+  hungerDice: number;
+  difficulty: number;
+  increaseHunger: boolean;
+  rerollHunger: boolean;
+}): Promise<
+  | NotFound
+  | { unsupported: true }
+  | {
+      formula: string;
+      total: number;
+      difficulty: number;
+      dice: { notation: string; results: { value: number; kept: boolean }[] }[];
+      chatMessageId?: string;
+    }
+> {
+  const { game, Hooks, WOD5E } = globalThis as unknown as FoundryWindow;
+  const actor = game?.actors.get(args.actorId);
+  if (!actor) return { notFound: true };
+  if (!Hooks?.off || !WOD5E?.api) return { unsupported: true };
+  const mine = (message: FoundryChatMessage) =>
+    message.speaker?.actor === actor.id && (message.rolls?.length ?? 0) > 0;
+  let created: FoundryChatMessage | undefined;
+  const marking = Hooks.on('preCreateChatMessage', (message: FoundryChatMessage) => {
+    if (mine(message)) message.updateSource?.({ 'flags.waystone.bot': true });
+  });
+  const reading = Hooks.on('createChatMessage', (message: FoundryChatMessage) => {
+    if (!created && mine(message) && message.flags?.waystone?.bot === true) created = message;
+  });
+  try {
+    await WOD5E.api.Roll({
+      actor,
+      data: actor.system,
+      basicDice: args.basicDice,
+      advancedDice: args.hungerDice,
+      disableBasicDice: args.basicDice === 0,
+      title: args.title,
+      difficulty: args.difficulty,
+      increaseHunger: args.increaseHunger,
+      rerollHunger: args.rerollHunger,
+      rollMode: args.mode,
+      quickRoll: true,
+    });
+  } finally {
+    Hooks.off('preCreateChatMessage', marking);
+    Hooks.off('createChatMessage', reading);
+  }
+  const roll = created?.rolls?.[0];
+  if (!roll) return { unsupported: true };
+  return {
+    formula: roll.formula,
+    total: roll.total ?? 0,
+    difficulty: args.difficulty,
+    dice: roll.dice.map((d) => ({
+      notation: d.expression ?? d.formula ?? '',
+      results: d.results.map((r) => ({
+        value: r.result,
+        kept: r.active !== false && r.discarded !== true,
+      })),
+    })),
+    ...(created?.id ? { chatMessageId: created.id } : {}),
+  };
+}
+
+/**
  * Liga os ganchos do Foundry ao Node. Qualquer mudança na ficha conta, venha de onde vier:
  * o próprio ator, seus itens e efeitos, uma macro ou um módulo de automação. O chat vai
  * inteiro, para o espelhamento e o histórico, e o combate, para organizar o histórico.
@@ -296,6 +383,9 @@ export function installHooks(): boolean {
       rolls: (message.rolls ?? []).map((roll) => ({
         formula: roll.formula,
         total: roll.total ?? 0,
+        ...(typeof roll.options?.difficulty === 'number'
+          ? { difficulty: roll.options.difficulty }
+          : {}),
         dice: roll.dice.map((d) => ({
           notation: d.expression ?? d.formula ?? '',
           results: d.results.map((r) => ({
