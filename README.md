@@ -141,3 +141,30 @@ Para testar sem um Foundry, use `FOUNDRY_CLIENT=fake` com `FAKE_WORLD=vampire`: 
 - PRs entram por merge commit ou rebase, sem squash; por isso cada commit precisa ser bom por conta própria.
 - Commits seguem o [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/). O hook `commit-msg` e o CI conferem.
 - O hook `pre-commit` roda ESLint e Prettier nos arquivos alterados.
+
+## Deploy na Hostinger
+
+Cada push na `main` com o CI aprovado sobe o bot no Docker Manager da VPS, pelo workflow **Deploy**. Ele também roda à mão, em Actions → Deploy → Run workflow.
+
+1. **Imagem:** o workflow constrói a imagem e publica em `ghcr.io/igorfmatheus/waystone-bot`, com a tag do commit e `latest`.
+2. **Projeto:** `scripts/deploy-hostinger.ts` manda `deploy/compose.yaml` para a API da Hostinger como o projeto `waystone`, com as variáveis dos secrets. O Docker Manager não aceita `build`, por isso a imagem vem pronta.
+3. **Conferência:** o script espera a ação da Hostinger terminar e confere se o contêiner do bot está rodando. Se não estiver, mostra os logs e o workflow falha.
+
+O deploy substitui o projeto inteiro. Os dados ficam fora dele, em `/opt/waystone/data` na VPS: é essa pasta que entra no backup.
+
+### Configuração, uma vez
+
+Em Settings → Environments do GitHub, crie o ambiente `production` com:
+
+| Tipo     | Nome                | Conteúdo                                                                                     |
+| -------- | ------------------- | -------------------------------------------------------------------------------------------- |
+| Secret   | `HOSTINGER_API_KEY` | Token da API, em hPanel → Perfil → API                                                       |
+| Variável | `HOSTINGER_VM_ID`   | ID da VPS: `123456` em `srv123456.hstgr.cloud`, ou o número no endereço do hPanel            |
+| Secret   | `WAYSTONE_ENV`      | O `.env` de produção: `DISCORD_TOKEN`, a senha de cada instância (`senhaEnv`) e os opcionais |
+| Secret   | `INSTANCES_YAML`    | O `instances.yaml` de produção, inteiro                                                      |
+
+- **WAYSTONE_ENV:** uma variável por linha, como no `.env`. Valores com aspas simples ou quebra de linha são recusados. `FOUNDRY_CLIENT`, `DATABASE_PATH`, `INSTANCES_FILE` e `INSTANCES_BASE64` ficam de fora, porque o deploy define essas.
+- **Endereço do Foundry:** o bot roda num projeto próprio, fora da rede do Compose do Foundry. Use no `instances.yaml` o endereço público, como `https://foundry.exemplo.com/`, e não o nome do serviço.
+- **Imagem pública:** depois do primeiro deploy, abra o pacote `waystone-bot` em Packages no GitHub e mude a visibilidade para pública em Package settings. Sem isso, a VPS não consegue baixar a imagem. Rode o workflow de novo em seguida. A imagem não leva segredos: `.env` e `instances.yaml` ficam fora dela.
+- **Um bot por vez:** pare o bot local enquanto o da VPS estiver no ar. Os dois usam o mesmo token do Discord e o mesmo usuário do Foundry, que só aceita uma sessão.
+- **Banco:** o da VPS começa vazio, e as mesas e os vínculos precisam ser feitos de novo. Para levar os da máquina local, pare os dois bots e copie `data/waystone.sqlite` para `/opt/waystone/data/` antes do deploy.

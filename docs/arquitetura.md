@@ -363,35 +363,19 @@ O usuário assistente pode editar os personagens de todos, por isso a proteção
 
 ## Implantação na VPS
 
-O bot entra como mais um serviço no mesmo arquivo Compose do Foundry, só na última etapa. Todos usam a rede padrão do Compose, então ele acessa cada instância pelo nome do serviço, sem Traefik e sem porta aberta.
+O bot roda como um projeto próprio no Docker Manager da Hostinger, o `waystone`, com o Compose de `deploy/compose.yaml`. O workflow **Deploy** publica a imagem no GitHub Container Registry e manda o projeto pela API da VPS a cada push na `main` com o CI aprovado; o README tem a configuração.
 
-```yaml
-services:
-  waystone:
-    build: ./waystone
-    labels:
-      - traefik.enable=false
-    env_file: ./waystone/.env
-    volumes:
-      - ./waystone/instances.yaml:/app/instances.yaml:ro
-      - waystone-data:/app/data
-    mem_limit: 6g
-    shm_size: 1gb
-    init: true
-    restart: unless-stopped
-
-volumes:
-  waystone-data:
-```
-
+- **Rede:** o projeto fica fora da rede do Compose do Foundry, então o bot acessa cada instância pelo endereço público dela, em `instances.yaml`.
+- **Dados:** o SQLite fica em `/opt/waystone/data` na VPS, fora do projeto, porque cada deploy substitui o projeto inteiro. Um serviço curto, `waystone-data`, dá a pasta ao usuário do contêiner antes de o bot subir.
+- **Configuração:** o Docker Manager só recebe variáveis, então o `instances.yaml` chega em base64, em `INSTANCES_BASE64`.
 - **Imagem:** a oficial do Playwright, que não tem suporte oficial ao Alpine, com versão fixada e `shm_size: 1gb`.
 - **Memória:** limite de 6 GB no contêiner, dos 14 GB livres na VPS de 32 GB. Pela estimativa de até 800 MB por mundo, cabem cerca de 6 mundos simultâneos, a confirmar com medição.
 - **Canvas:** desabilitado no usuário do bot para poupar recursos; só volta se o bot enviar imagens do mapa.
 - **Imagens:** bloqueadas na sessão do bot, a não ser durante o print de uma ficha (**Ver como no Foundry**). As fontes carregam, para os ícones aparecerem no print.
-- **Segredos:** token do Discord e senha do assistente de cada instância em variáveis de ambiente, fora do repositório.
+- **Segredos:** token do Discord, senha do assistente de cada instância e `instances.yaml` nos secrets do ambiente `production` do GitHub, fora do repositório e da imagem.
 - **Health check:** confirma que cada mundo está pronto e refaz o login após queda, reinício ou troca de mundo. Cada sessão reinicia uma vez por dia, fora do horário de jogo.
 - **Atualizações:** versões do Foundry e do sistema fixadas; os testes dos adaptadores rodam em um mundo de teste antes de atualizar.
-- **Backup:** volume do SQLite incluído na rotina de backup do Foundry.
+- **Backup:** a pasta `/opt/waystone/data` incluída na rotina de backup do Foundry.
 
 ## Estrutura e entregas
 

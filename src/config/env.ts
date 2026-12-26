@@ -9,6 +9,11 @@ export const envSchema = z.object({
   /** Mundo do Foundry simulado: o genérico ou um de Vampiro, no formato do wod5e. */
   FAKE_WORLD: z.enum(['generic', 'vampire']).default('generic'),
   INSTANCES_FILE: z.string().default('./instances.yaml'),
+  /**
+   * O conteúdo do instances.yaml em base64, no lugar do arquivo: para o Docker Manager da
+   * Hostinger, que só recebe variáveis de ambiente.
+   */
+  INSTANCES_BASE64: z.preprocess(emptyToUndefined, z.base64().optional()),
   /** Pasta com perfis de sistema em JSON, além dos que vêm com o bot. */
   PROFILES_DIR: z.preprocess(emptyToUndefined, z.string().optional()),
   DATABASE_PATH: z.string().default('./data/waystone.sqlite'),
