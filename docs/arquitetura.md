@@ -235,21 +235,22 @@ O histórico é montado fora dos adaptadores, a partir dos eventos do Foundry e 
 
 Os nomes dos comandos são em inglês e iguais para todos os sistemas; as mensagens do bot são em português. O painel do personagem é o acesso principal, com botões, e os comandos servem de atalho.
 
-| Comando          | Quem usa | Função                                                                  |
-| ---------------- | -------- | ----------------------------------------------------------------------- |
-| `/panel`         | Jogador  | Abre ou recria o painel do personagem                                   |
-| `/sheet`         | Jogador  | Mostra a ficha                                                          |
-| `/roll`          | Jogador  | Faz uma rolagem, com autocomplete do adaptador                          |
-| `/resource`      | Jogador  | Altera um recurso, como pontos de vida                                  |
-| `/action`        | Jogador  | Executa uma ação do sistema                                             |
-| `/link`          | Jogador  | Pede o vínculo com um usuário do Foundry                                |
-| `/unlink`        | Jogador  | Encerra o próprio vínculo                                               |
-| `/world add`     | Mestre   | Cadastra o mundo ativo de uma instância neste servidor                  |
-| `/world remove`  | Mestre   | Remove a mesa deste servidor e arquiva os canais, sem alterar o Foundry |
-| `/player link`   | Mestre   | Convida um jogador para o vínculo                                       |
-| `/player unlink` | Mestre   | Encerra o vínculo de um jogador                                         |
-| `/request`       | Mestre   | Pede um teste a um ou mais jogadores                                    |
-| `/party`         | Mestre   | Mostra o grupo e os vínculos pendentes                                  |
+| Comando            | Quem usa | Função                                                                  |
+| ------------------ | -------- | ----------------------------------------------------------------------- |
+| `/panel`           | Jogador  | Abre ou recria o painel do personagem                                   |
+| `/sheet`           | Jogador  | Mostra a ficha                                                          |
+| `/roll`            | Jogador  | Faz uma rolagem, com autocomplete do adaptador                          |
+| `/resource`        | Jogador  | Altera um recurso, como pontos de vida                                  |
+| `/action`          | Jogador  | Executa uma ação do sistema                                             |
+| `/link`            | Jogador  | Pede o vínculo com um usuário do Foundry                                |
+| `/unlink`          | Jogador  | Encerra o próprio vínculo                                               |
+| `/world add`       | Mestre   | Cadastra o mundo ativo de uma instância neste servidor                  |
+| `/world remove`    | Mestre   | Remove a mesa deste servidor e arquiva os canais, sem alterar o Foundry |
+| `/world instances` | Todos    | Lista todas as instâncias, os servidores e as mesas de cada uma         |
+| `/player link`     | Mestre   | Convida um jogador para o vínculo                                       |
+| `/player unlink`   | Mestre   | Encerra o vínculo de um jogador                                         |
+| `/request`         | Mestre   | Pede um teste a um ou mais jogadores                                    |
+| `/party`           | Mestre   | Mostra o grupo e os vínculos pendentes                                  |
 
 ### Como incluir um sistema novo
 
