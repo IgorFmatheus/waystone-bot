@@ -110,13 +110,18 @@ export class GenericAdapter implements SystemAdapter {
   /** Autor, título do cartão, texto sem HTML e as rolagens com fórmula e total. */
   describeChatMessage(message: ChatMessageData): ChatView {
     const heading = firstHeading(message.content);
-    const title = message.flavor ? htmlToText(message.flavor) : heading;
+    let title = message.flavor ? htmlToText(message.flavor) : heading;
     let text = htmlToText(message.content);
     if (heading && title === heading) text = text.replace(heading, '').trim();
     // nas rolagens, o conteúdo costuma ser só o total, que já aparece no cartão
     if (message.rolls.length > 0 && /^[-+]?[0-9.,]*$/.test(text)) text = '';
+    // cartão de item guardado nos flags do sistema, como um poder mandado ao chat no wod5e
+    if (!text && message.itemCard) {
+      title ??= message.itemCard.name;
+      text = itemDescription(message.itemCard.description);
+    }
     return {
-      author: message.speakerAlias ?? 'Foundry',
+      author: message.speakerAlias ?? message.authorName ?? 'Foundry',
       ...(title ? { title } : {}),
       ...(text ? { text } : {}),
       rolls: message.rolls,

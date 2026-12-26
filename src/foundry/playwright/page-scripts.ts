@@ -82,7 +82,7 @@ interface FoundryChatMessage {
   updateSource?(changes: Record<string, unknown>): void;
   blind?: boolean;
   whisper?: string[];
-  author?: { id: string } | null;
+  author?: { id: string; name?: string } | null;
   speaker?: { actor?: string | null; alias?: string | null };
   flavor?: string | null;
   content?: string | null;
@@ -459,8 +459,12 @@ export function installHooks(): boolean {
     }
   }
 
+  const systemId = (globalThis as unknown as FoundryWindow).game?.system.id ?? '';
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
   const describe = (message: FoundryChatMessage): ChatMessageData => {
     const whisper = message.whisper ?? [];
+    const flags = message.flags?.[systemId];
+    const card = { name: text(flags?.name), description: text(flags?.description) };
     let mode: RollMode = 'publicroll';
     if (message.blind) mode = 'blindroll';
     else if (whisper.length === 1 && whisper[0] === message.author?.id) mode = 'selfroll';
@@ -468,12 +472,21 @@ export function installHooks(): boolean {
     return {
       id: message.id,
       ...(message.author?.id ? { authorId: message.author.id } : {}),
+      ...(message.author?.name ? { authorName: message.author.name } : {}),
       ...(message.speaker?.actor ? { speakerActorId: message.speaker.actor } : {}),
       ...(message.speaker?.alias ? { speakerAlias: message.speaker.alias } : {}),
       mode,
       whisper,
       ...(message.flavor ? { flavor: message.flavor } : {}),
       content: message.content ?? '',
+      ...((card.name ?? card.description)
+        ? {
+            itemCard: {
+              ...(card.name ? { name: card.name } : {}),
+              ...(card.description ? { description: card.description.slice(0, 20000) } : {}),
+            },
+          }
+        : {}),
       rolls: (message.rolls ?? []).map((roll) => ({
         formula: roll.formula,
         total: roll.total ?? 0,
