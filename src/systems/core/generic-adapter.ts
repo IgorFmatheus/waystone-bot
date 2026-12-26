@@ -10,6 +10,7 @@ import { UnsupportedError } from './errors.js';
 import type {
   Capability,
   ChatView,
+  DicePoolOptions,
   RollOption,
   RollRequest,
   SheetResource,
@@ -49,7 +50,7 @@ export class GenericAdapter implements SystemAdapter {
     };
   }
 
-  listRolls(): Promise<RollOption[]> {
+  listRolls(_actorId?: string): Promise<RollOption[]> {
     return Promise.resolve([]);
   }
 
@@ -85,8 +86,20 @@ export class GenericAdapter implements SystemAdapter {
     await this.foundry.updateActor(actorId, { [`system.${key}.value`]: next });
   }
 
-  actions(): SystemAction[] {
-    return [];
+  async describeRoll(actorId: string, rollId: string): Promise<string | undefined> {
+    return (await this.listRolls(actorId)).find((o) => o.id === rollId)?.label;
+  }
+
+  dicePool(_actorId: string): Promise<DicePoolOptions> {
+    return Promise.reject(new UnsupportedError('Este sistema não rola paradas de dados.'));
+  }
+
+  actions(_actorId: string): Promise<SystemAction[]> {
+    return Promise.resolve([]);
+  }
+
+  runAction(_actorId: string, _actionId: string): Promise<string> {
+    return Promise.reject(new UnsupportedError('Esta ação não existe no sistema.'));
   }
 
   /** Autor, título do cartão, texto sem HTML e as rolagens com fórmula e total. */
@@ -119,7 +132,8 @@ export class GenericAdapter implements SystemAdapter {
   }
 }
 
-function itemSections(actor: ActorData): SheetSection[] {
+/** Itens agrupados por tipo, uma seção por tipo. */
+export function itemSections(actor: Pick<ActorData, 'items'>): SheetSection[] {
   const byType = Map.groupBy(actor.items, (item) => item.type);
   return [...byType].map(([type, items]) => ({
     label: capitalize(type),

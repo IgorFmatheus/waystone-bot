@@ -6,13 +6,23 @@ import type {
 } from '../../foundry/foundry-client.js';
 
 /** Recursos que o adaptador oferece; definem quais botões aparecem no Discord. */
-export type Capability = 'sheet' | 'formulaRoll' | 'namedRolls' | 'resources' | 'items' | 'actions';
+export type Capability =
+  | 'sheet'
+  | 'formulaRoll'
+  /** Rolagem por parada de dados, como atributo + habilidade em World of Darkness. */
+  | 'dicePool'
+  | 'namedRolls'
+  | 'resources'
+  | 'items'
+  | 'actions';
 
 export interface SheetResource {
   key: string;
   label: string;
   value: number;
   max?: number;
+  /** Complemento mostrado junto da barra, como o dano superficial e o agravado. */
+  detail?: string;
 }
 
 export interface SheetSection {
@@ -46,9 +56,25 @@ export interface RollRequest {
   flavor?: string;
 }
 
+/** Ação do sistema, como um Teste de sangue ou sofrer dano agravado. */
 export interface SystemAction {
   id: string;
   label: string;
+  /** Ações que são rolagens passam pelo fluxo das rolagens, com cartão e Repetir. */
+  rollId?: string;
+}
+
+/** Característica que entra numa parada de dados, como Força ou Briga. */
+export interface PoolTrait {
+  key: string;
+  label: string;
+  value: number;
+}
+
+/** Opções da tela de parada: a primeira característica e a que se soma a ela. */
+export interface DicePoolOptions {
+  first: PoolTrait[];
+  second: PoolTrait[];
 }
 
 /** Cartão de uma mensagem do chat do Foundry no Discord. */
@@ -60,6 +86,8 @@ export interface ChatView {
   /** Texto sem HTML. */
   text?: string;
   rolls: ChatRollData[];
+  /** Resultado nas palavras do sistema, como "3 sucessos · crítico confuso". */
+  summary?: string;
 }
 
 /** Contrato de cada sistema de RPG: genérico, perfil JSON ou especialização. */
@@ -72,10 +100,16 @@ export interface SystemAdapter {
   listRolls(actorId: string): Promise<RollOption[]>;
   /** Rolagens com nome sugeridas na lista de favoritas da tela Nova rolagem. */
   favorites(): RollOption[];
+  /** Nome de uma rolagem com nome ou de uma parada, para o cartão e o Repetir. */
+  describeRoll(actorId: string, rollId: string): Promise<string | undefined>;
+  /** Características da ficha para montar uma parada; só com a capacidade `dicePool`. */
+  dicePool(actorId: string): Promise<DicePoolOptions>;
   roll(actorId: string, req: RollRequest): Promise<RollResult>;
   /** Soma `delta` ao recurso, sem passar dos limites dele. */
   updateResource(actorId: string, key: string, delta: number): Promise<void>;
-  actions(): SystemAction[];
+  actions(actorId: string): Promise<SystemAction[]>;
+  /** Executa uma ação que não é rolagem e devolve a linha do histórico. */
+  runAction(actorId: string, actionId: string): Promise<string>;
   /** Cartão de uma mensagem do chat; especializações detalham, como os sucessos em Vampiro. */
   describeChatMessage(message: ChatMessageData): ChatView;
 }

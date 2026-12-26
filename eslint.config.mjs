@@ -23,6 +23,8 @@ export default tseslint.config(
       // o Nest declara muitas opções como classes, mas espera objetos literais
       '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // parâmetros com _ existem só para a assinatura, como nos métodos padrão dos adaptadores
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': [
         'error',
         // tipos injetados pelo Nest precisam continuar como import de valor

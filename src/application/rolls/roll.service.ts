@@ -53,8 +53,7 @@ export class RollService {
       const adapter = this.characters.adapter(table);
       let label: string | undefined;
       if (typeof what !== 'string') {
-        const options = await adapter.listRolls(actorId);
-        label = options.find((o) => o.id === what.rollId)?.label;
+        label = await adapter.describeRoll(actorId, what.rollId);
         if (!label) throw new UserError('Esta rolagem não existe no sistema do mundo.');
       }
       const request = typeof what === 'string' ? { formula: what } : { rollId: what.rollId };
@@ -120,7 +119,8 @@ export class RollService {
       RECENT_ROLLS,
     );
     this.threads.update(thread.id, {
-      lastFormula: result.formula,
+      // o painel mostra "Repetir" com o nome da rolagem, quando ela tem um
+      lastFormula: label ?? result.formula,
       lastTotal: Math.round(result.total),
       lastMode: mode,
       lastRollId: named?.rollId ?? null,
