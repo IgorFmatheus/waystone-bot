@@ -1,0 +1,332 @@
+import { Injectable, Logger } from '@nestjs/common';
+import {
+  InteractionContextType,
+  MessageFlags,
+  type ButtonInteraction,
+  type ChatInputCommandInteraction,
+  type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
+} from 'discord.js';
+import {
+  Button,
+  type ButtonContext,
+  ComponentParam,
+  Context,
+  Modal,
+  type ModalContext,
+  ModalParam,
+  Options,
+  SelectedStrings,
+  SlashCommand,
+  type SlashCommandContext,
+  StringOption,
+  StringSelect,
+  type StringSelectContext,
+} from 'necord';
+import { CharacterService } from '../../application/characters/character.service.js';
+import { RollService, type RollOutcome } from '../../application/rolls/roll.service.js';
+import type { RollMode } from '../../foundry/foundry-client.js';
+import { CharacterThreadsRepository } from '../../persistence/character-threads.repository.js';
+import type { TableRow } from '../../persistence/schema.js';
+import { CharacterContext, notInGuild } from '../characters/character-context.js';
+import { PANEL_IDS } from '../characters/panel.render.js';
+import { replyWithError } from '../interaction-errors.js';
+import { RollPublisher } from './roll-publisher.service.js';
+import {
+  DEFAULT_ROLL,
+  FORMULA_FIELD,
+  formulaOf,
+  formulaModal,
+  isRollMode,
+  MODES,
+  parseState,
+  ROLL_IDS,
+  rollScreen,
+  type RollState,
+} from './roll.render.js';
+
+class RollOptions {
+  @StringOption({
+    name: 'formula',
+    description: 'Fórmula, como 1d20 + 3; sem ela, abre a tela de rolagem',
+    required: false,
+    max_length: 120,
+  })
+  formula?: string;
+
+  @StringOption({
+    name: 'mode',
+    description: 'Quem vê o resultado',
+    required: false,
+    choices: Object.entries(MODES).map(([value, name]) => ({ name, value })),
+  })
+  mode?: string;
+}
+
+const STATE = ':dice/:faces/:bonus';
+
+@Injectable()
+export class RollCommands {
+  private readonly logger = new Logger(RollCommands.name);
+
+  constructor(
+    private readonly context: CharacterContext,
+    private readonly characters: CharacterService,
+    private readonly rolls: RollService,
+    private readonly publisher: RollPublisher,
+    private readonly threads: CharacterThreadsRepository,
+  ) {}
+
+  @SlashCommand({
+    name: 'roll',
+    description: 'Faz uma rolagem com o seu personagem',
+    contexts: [InteractionContextType.Guild],
+  })
+  async roll(@Context() [interaction]: SlashCommandContext, @Options() options: RollOptions) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const { table, actorId } = await this.context.fromChannel(interaction);
+      const mode =
+        options.mode && isRollMode(options.mode) ? options.mode : this.lastMode(table, actorId);
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      if (options.formula) {
+        await this.rollAndReply(interaction, table, actorId, options.formula, mode);
+      } else {
+        await this.showScreen(interaction, table, actorId, { ...DEFAULT_ROLL, mode });
+      }
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  @Button(`${PANEL_IDS.roll}/:tableId/:actorId`)
+  async fromPanel(
+    @Context() [interaction]: ButtonContext,
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await this.showScreen(interaction, table, actorId, {
+        ...DEFAULT_ROLL,
+        mode: this.lastMode(table, actorId),
+      });
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  @Button(`${PANEL_IDS.repeat}/:tableId/:actorId`)
+  async repeat(
+    @Context() [interaction]: ButtonContext,
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const outcome = await this.rolls.repeat(table, actorId, this.context.who(interaction, table));
+      await this.publishAndReply(interaction, table, actorId, outcome);
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  @Button(`${ROLL_IDS.set}/:tableId/:actorId/${STATE}/:mode/:slot`)
+  async change(
+    @Context() [interaction]: ButtonContext,
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+    @ComponentParam('dice') dice: string,
+    @ComponentParam('faces') faces: string,
+    @ComponentParam('bonus') bonus: string,
+    @ComponentParam('mode') mode: string,
+  ) {
+    await this.updateScreen(
+      interaction,
+      tableId,
+      actorId,
+      parseState({ dice, faces, bonus, mode }),
+    );
+  }
+
+  @StringSelect(`${ROLL_IDS.mode}/:tableId/:actorId/${STATE}`)
+  async changeMode(
+    @Context() [interaction]: StringSelectContext,
+    @SelectedStrings() [mode = 'publicroll']: string[],
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+    @ComponentParam('dice') dice: string,
+    @ComponentParam('faces') faces: string,
+    @ComponentParam('bonus') bonus: string,
+  ) {
+    await this.updateScreen(
+      interaction,
+      tableId,
+      actorId,
+      parseState({ dice, faces, bonus, mode }),
+    );
+  }
+
+  @Button(`${ROLL_IDS.go}/:tableId/:actorId/${STATE}/:mode`)
+  async go(
+    @Context() [interaction]: ButtonContext,
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+    @ComponentParam('dice') dice: string,
+    @ComponentParam('faces') faces: string,
+    @ComponentParam('bonus') bonus: string,
+    @ComponentParam('mode') mode: string,
+  ) {
+    const state = parseState({ dice, faces, bonus, mode });
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.deferUpdate();
+      const outcome = await this.rolls.roll(
+        table,
+        actorId,
+        this.context.who(interaction, table),
+        formulaOf(state),
+        state.mode,
+      );
+      const published = await this.publisher.publish(
+        interaction.guild,
+        table,
+        actorId,
+        this.context.who(interaction, table),
+        outcome,
+      );
+      const screen = rollScreen(
+        outcome.actorName,
+        { tableId: table.id, actorId },
+        state,
+        published.summary,
+      );
+      await interaction.editReply({
+        ...screen,
+        embeds: [
+          ...(screen.embeds ?? []),
+          ...(published.privateResult ? [published.privateResult] : []),
+        ],
+      });
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger, { keepMessage: true });
+    }
+  }
+
+  @Button(`${ROLL_IDS.write}/:tableId/:actorId/:mode`)
+  async write(
+    @Context() [interaction]: ButtonContext,
+    @ComponentParam('tableId') tableId: string,
+    @ComponentParam('actorId') actorId: string,
+    @ComponentParam('mode') mode: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.showModal(
+        formulaModal({ tableId: table.id, actorId }, isRollMode(mode) ? mode : 'publicroll'),
+      );
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  @Modal(`${ROLL_IDS.formula}/:tableId/:actorId/:mode`)
+  async formula(
+    @Context() [interaction]: ModalContext,
+    @ModalParam('tableId') tableId: string,
+    @ModalParam('actorId') actorId: string,
+    @ModalParam('mode') mode: string,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await this.rollAndReply(
+        interaction,
+        table,
+        actorId,
+        interaction.fields.getTextInputValue(FORMULA_FIELD),
+        isRollMode(mode) ? mode : 'publicroll',
+      );
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  private lastMode(table: TableRow, actorId: string): RollMode {
+    return this.threads.findByActor(table.id, actorId)?.lastMode ?? 'publicroll';
+  }
+
+  private async showScreen(
+    interaction: ChatInputCommandInteraction<'cached'> | ButtonInteraction<'cached'>,
+    table: TableRow,
+    actorId: string,
+    state: RollState,
+  ) {
+    const who = this.context.who(interaction, table);
+    const actor = await this.characters.assertCanView(table, actorId, who.userId, who.isGm);
+    await interaction.editReply(rollScreen(actor.name, { tableId: table.id, actorId }, state));
+  }
+
+  private async updateScreen(
+    interaction: ButtonInteraction | StringSelectMenuInteraction,
+    tableId: string,
+    actorId: string,
+    state: RollState,
+  ) {
+    try {
+      if (!interaction.inCachedGuild()) throw notInGuild();
+      const table = this.context.table(interaction, tableId);
+      const who = this.context.who(interaction, table);
+      const actor = await this.characters.assertCanView(table, actorId, who.userId, who.isGm);
+      await interaction.update(rollScreen(actor.name, { tableId: table.id, actorId }, state));
+    } catch (error) {
+      await replyWithError(interaction, error, this.logger);
+    }
+  }
+
+  private async rollAndReply(
+    interaction: ChatInputCommandInteraction<'cached'> | ModalSubmitInteraction<'cached'>,
+    table: TableRow,
+    actorId: string,
+    formula: string,
+    mode: RollMode,
+  ) {
+    const outcome = await this.rolls.roll(
+      table,
+      actorId,
+      this.context.who(interaction, table),
+      formula,
+      mode,
+    );
+    await this.publishAndReply(interaction, table, actorId, outcome);
+  }
+
+  private async publishAndReply(
+    interaction:
+      | ChatInputCommandInteraction<'cached'>
+      | ModalSubmitInteraction<'cached'>
+      | ButtonInteraction<'cached'>,
+    table: TableRow,
+    actorId: string,
+    outcome: RollOutcome,
+  ) {
+    const published = await this.publisher.publish(
+      interaction.guild,
+      table,
+      actorId,
+      this.context.who(interaction, table),
+      outcome,
+    );
+    await interaction.editReply({
+      content: published.summary,
+      embeds: published.privateResult ? [published.privateResult] : [],
+    });
+  }
+}

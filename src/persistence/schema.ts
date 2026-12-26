@@ -95,6 +95,7 @@ export const characterThreads = sqliteTable(
     /** Última rolagem pelo bot, para o botão Repetir e o rodapé do painel. */
     lastFormula: text('last_formula'),
     lastTotal: integer('last_total'),
+    lastMode: text('last_mode', { enum: ['publicroll', 'gmroll', 'blindroll', 'selfroll'] }),
     createdAt: integer('created_at', { mode: 'timestamp' })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -107,3 +108,27 @@ export const characterThreads = sqliteTable(
 
 export type CharacterThreadRow = typeof characterThreads.$inferSelect;
 export type NewCharacterThreadRow = typeof characterThreads.$inferInsert;
+
+/** Auditoria: cada alteração feita pelo bot, com quem fez, em qual personagem e o valor anterior. */
+export const auditLog = sqliteTable(
+  'audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    discordUserId: text('discord_user_id').notNull(),
+    actorId: text('actor_id').notNull(),
+    action: text('action', { enum: ['resource'] }).notNull(),
+    key: text('key').notNull(),
+    before: text('before').notNull(),
+    after: text('after').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [index('audit_log_actor_idx').on(t.tableId, t.actorId)],
+);
+
+export type AuditRow = typeof auditLog.$inferSelect;
+export type NewAuditRow = typeof auditLog.$inferInsert;

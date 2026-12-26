@@ -6,9 +6,14 @@ import { ApplicationModule } from '../application/application.module.js';
 import { FoundryModule } from '../foundry/foundry.module.js';
 import type { Env } from '../config/env.js';
 import { PersistenceModule } from '../persistence/persistence.module.js';
+import { CharacterContext } from './characters/character-context.js';
 import { CharacterThreadsService } from './characters/character-threads.service.js';
 import { CharacterCommands } from './characters/character.commands.js';
 import { PanelUpdater } from './characters/panel.updater.js';
+import { ResourceAutocomplete } from './resources/resource.autocomplete.js';
+import { ResourceCommands } from './resources/resource.commands.js';
+import { RollPublisher } from './rolls/roll-publisher.service.js';
+import { RollCommands } from './rolls/roll.commands.js';
 import { LinkDiscordService } from './links/link-discord.service.js';
 import { LinkAutocomplete } from './links/link.autocomplete.js';
 import { LinkCommands, PlayerCommands } from './links/link.commands.js';
@@ -53,6 +58,11 @@ import { WorldCommands } from './worlds/world.commands.js';
     CharacterCommands,
     CharacterThreadsService,
     PanelUpdater,
+    CharacterContext,
+    RollCommands,
+    RollPublisher,
+    ResourceCommands,
+    ResourceAutocomplete,
   ],
 })
 export class DiscordModule {}

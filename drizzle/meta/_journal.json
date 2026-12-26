@@ -22,6 +22,13 @@
       "when": 1798241715400,
       "tag": "0002_create_character_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798242280019,
+      "tag": "0003_add_audit_and_last_mode",
+      "breakpoints": true
     }
   ]
 }
