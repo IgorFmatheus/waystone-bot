@@ -3,8 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { IntentsBitField, Partials } from 'discord.js';
 import { NecordModule } from 'necord';
 import { ApplicationModule } from '../application/application.module.js';
+import { FoundryModule } from '../foundry/foundry.module.js';
 import type { Env } from '../config/env.js';
 import { PersistenceModule } from '../persistence/persistence.module.js';
+import { CharacterThreadsService } from './characters/character-threads.service.js';
+import { CharacterCommands } from './characters/character.commands.js';
+import { PanelUpdater } from './characters/panel.updater.js';
 import { LinkDiscordService } from './links/link-discord.service.js';
 import { LinkAutocomplete } from './links/link.autocomplete.js';
 import { LinkCommands, PlayerCommands } from './links/link.commands.js';
@@ -18,6 +22,7 @@ import { WorldCommands } from './worlds/world.commands.js';
 @Module({
   imports: [
     ApplicationModule,
+    FoundryModule,
     PersistenceModule,
     NecordModule.forRootAsync({
       inject: [ConfigService],
@@ -45,6 +50,9 @@ import { WorldCommands } from './worlds/world.commands.js';
     PlayerCommands,
     LinkDiscordService,
     LinkAutocomplete,
+    CharacterCommands,
+    CharacterThreadsService,
+    PanelUpdater,
   ],
 })
 export class DiscordModule {}

@@ -1,0 +1,97 @@
+import type { APIEmbed, APIActionRowComponent, APIComponentInActionRow } from 'discord.js';
+import { describe, expect, it } from 'vitest';
+import type { PanelData } from '../../application/characters/character.service.js';
+import type { TableRow } from '../../persistence/schema.js';
+import type { SheetView } from '../../systems/core/system-adapter.js';
+import { bar, panelMessage, sheetMessage } from './panel.render.js';
+
+const SHEET: SheetView = {
+  actorId: 'helena',
+  name: 'Helena',
+  img: 'icons/helena.webp',
+  resources: [
+    { key: 'attributes.hp', label: 'HP', value: 7, max: 10 },
+    { key: 'xp', label: 'XP', value: 120 },
+  ],
+  sections: [
+    { label: 'Weapon', rows: [{ label: 'Espada longa', value: '' }] },
+    { label: 'Consumable', rows: [{ label: 'Poção de cura', value: '2' }] },
+  ],
+};
+
+function panel(overrides: Partial<PanelData> = {}): PanelData {
+  return {
+    table: { id: 3 } as TableRow,
+    sheet: SHEET,
+    online: true,
+    capabilities: ['sheet', 'formulaRoll', 'resources', 'items'],
+    ...overrides,
+  };
+}
+
+function json(message: ReturnType<typeof panelMessage>) {
+  const embed = (message.embeds?.[0] as { toJSON: () => APIEmbed }).toJSON();
+  const rows = (message.components ?? []).map((c) =>
+    (c as { toJSON: () => APIActionRowComponent<APIComponentInActionRow> }).toJSON(),
+  );
+  return { embed, components: rows.flatMap((r) => r.components) };
+}
+
+describe('bar', () => {
+  it('preenche proporcionalmente em 10 partes', () => {
+    expect(bar(7, 10)).toBe('▰▰▰▰▰▰▰▱▱▱');
+    expect(bar(0, 10)).toBe('▱▱▱▱▱▱▱▱▱▱');
+    expect(bar(15, 10)).toBe('▰▰▰▰▰▰▰▰▰▰');
+    expect(bar(3, 0)).toBe('▱▱▱▱▱▱▱▱▱▱');
+  });
+});
+
+describe('panelMessage', () => {
+  it('mostra o mundo, os recursos com barra e a última rolagem', () => {
+    const { embed } = json(panelMessage(panel({ lastRoll: { formula: '1d20 + 3', total: 17 } })));
+
+    expect(embed.title).toBe('Helena');
+    expect(embed.description).toContain('Mundo online');
+    expect(embed.description).toContain('**HP** 7 / 10\n▰▰▰▰▰▰▰▱▱▱');
+    expect(embed.description).toContain('**XP** 120');
+    expect(embed.footer?.text).toBe('Última rolagem: 17 em 1d20 + 3');
+  });
+
+  it('não usa caminhos internos do Foundry como imagem', () => {
+    expect(json(panelMessage(panel())).embed.thumbnail).toBeUndefined();
+    const withUrl = panel({ sheet: { ...SHEET, img: 'https://exemplo.com/h.png' } });
+    expect(json(panelMessage(withUrl)).embed.thumbnail?.url).toBe('https://exemplo.com/h.png');
+  });
+
+  it('leva a mesa e o personagem nos botões', () => {
+    const ids = json(panelMessage(panel())).components.map((c) =>
+      'custom_id' in c ? c.custom_id : '',
+    );
+
+    expect(ids).toEqual(['panel/sheet/3/helena', 'panel/items/3/helena']);
+  });
+
+  it('avisa quando o mundo está offline', () => {
+    expect(json(panelMessage(panel({ online: false }))).embed.description).toMatch(/offline/);
+  });
+});
+
+describe('sheetMessage', () => {
+  it('abre a aba pedida e marca a escolhida no seletor', () => {
+    const { embed, components } = json(sheetMessage(SHEET, 3, 2));
+    const select = components[0] as {
+      custom_id: string;
+      options: { label: string; default?: boolean }[];
+    };
+
+    expect(embed.description).toBe('**Poção de cura** 2');
+    expect(select.custom_id).toBe('sheet/section/3/helena');
+    expect(select.options.map((o) => o.label)).toEqual(['Recursos', 'Weapon', 'Consumable']);
+    expect(select.options.find((o) => o.default)?.label).toBe('Consumable');
+  });
+
+  it('cai na aba de recursos com um índice inválido', () => {
+    expect(json(sheetMessage(SHEET, 3, -4)).embed.description).toContain('**HP** 7 / 10');
+    expect(json(sheetMessage({ ...SHEET, sections: [] }, 3, 9)).embed.description).toContain('HP');
+  });
+});

@@ -76,3 +76,34 @@ export const links = sqliteTable(
 
 export type LinkRow = typeof links.$inferSelect;
 export type NewLinkRow = typeof links.$inferInsert;
+
+/**
+ * Tópico privado de um personagem em #personagens, com o painel fixado. Um por personagem em
+ * cada mesa; quem divide o personagem divide o tópico.
+ */
+export const characterThreads = sqliteTable(
+  'character_threads',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tableId: integer('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id').notNull(),
+    actorName: text('actor_name').notNull(),
+    threadId: text('thread_id').notNull(),
+    panelMessageId: text('panel_message_id'),
+    /** Última rolagem pelo bot, para o botão Repetir e o rodapé do painel. */
+    lastFormula: text('last_formula'),
+    lastTotal: integer('last_total'),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => [
+    uniqueIndex('character_threads_actor_unique').on(t.tableId, t.actorId),
+    uniqueIndex('character_threads_thread_unique').on(t.threadId),
+  ],
+);
+
+export type CharacterThreadRow = typeof characterThreads.$inferSelect;
+export type NewCharacterThreadRow = typeof characterThreads.$inferInsert;

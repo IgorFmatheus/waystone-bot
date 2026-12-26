@@ -15,6 +15,13 @@
       "when": 1798238798369,
       "tag": "0001_create_links",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798241715400,
+      "tag": "0002_create_character_threads",
+      "breakpoints": true
     }
   ]
 }
