@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Bot de Discord para jogar mesas do FoundryVTT v13 pelo celular",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.9.0",
   "engines": {
